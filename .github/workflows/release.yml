@@ -1,10 +1,15 @@
 name: Release
 
-# Baut bei jedem Tag „v1.2.3“ die Windows-App und veröffentlicht sie als Release.
-# Die App sucht dort nach Updates.
+# Baut die Windows-App und hängt sie an das Release. Startet bei einem Tag „v1.2.3“
+# oder wenn auf GitHub ein Release veröffentlicht wird. Die App sucht dort nach Updates.
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
+
+concurrency:
+  group: release-${{ github.ref_name }}
 
 permissions:
   contents: write
@@ -41,5 +46,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" out/StreamerMode.exe StreamerMode.zip `
-            --title "Streamer Mode ${{ github.ref_name }}" --generate-notes
+          $tag = "${{ github.ref_name }}"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag out/StreamerMode.exe StreamerMode.zip --clobber
+          } else {
+            gh release create $tag out/StreamerMode.exe StreamerMode.zip --title "Streamer Mode $tag" --generate-notes
+          }
