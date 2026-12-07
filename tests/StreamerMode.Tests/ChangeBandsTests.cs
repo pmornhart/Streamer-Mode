@@ -127,6 +127,6 @@ public class SettingsTests
         s.Migrate();
         Assert.Equal(new[] { "outlook", "keepass" }, s.Triggers.Select(t => t.Match));
         Assert.Null(s.TriggerProcesses);
-        Assert.Equal(150, s.ScanIntervalMs);
+        Assert.Equal(50, s.ScanIntervalMs);
     }
 }

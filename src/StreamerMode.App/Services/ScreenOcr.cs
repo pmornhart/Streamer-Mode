@@ -24,8 +24,12 @@ namespace StreamerMode.App.Services;
 public sealed class ScreenOcr
 {
     private const int BandHeight = 48;
+    /// <summary>Große Änderungen werden in Stücke dieser Höhe geteilt und gleichzeitig gelesen.</summary>
+    private const int ChunkHeight = 6 * BandHeight;
+    /// <summary>Überlappung, damit keine Textzeile an einer Stückgrenze verloren geht.</summary>
+    private const int ChunkOverlap = BandHeight;
 
-    private readonly OcrEngine _engine;
+    private readonly OcrEngine[] _engines;
     private readonly ConcurrentDictionary<string, MonitorState> _state = new();
 
     private sealed class MonitorState
@@ -33,16 +37,28 @@ public sealed class ScreenOcr
         public readonly ChangeBands Bands = new(BandHeight);
         public List<OcrLine> Lines = new();
         public Drawing.Size Size;
+        public Drawing.Bitmap? Shot;
+        /// <summary>Bereiche, die im Blitz-Durchgang nur grob gelesen wurden und noch genau gelesen werden.</summary>
+        public List<(int Y, int Height)> Refine = new();
     }
 
     public ScreenOcr()
     {
-        _engine = OcrEngine.TryCreateFromUserProfileLanguages()
+        var first = OcrEngine.TryCreateFromUserProfileLanguages()
                   ?? TryLang("de-DE") ?? TryLang("en-US")
                   ?? throw new InvalidOperationException(
                       "Keine Texterkennung verfügbar. Bitte in Windows unter Einstellungen → Zeit und Sprache → Sprache " +
                       "ein Sprachpaket (z. B. Deutsch) mit „Optische Zeichenerkennung“ installieren.");
-        Log.Write("Texterkennung: " + _engine.RecognizerLanguage.DisplayName);
+        // Mehrere Erkenner, damit große Änderungen auf mehreren Kernen gleichzeitig gelesen werden.
+        int count = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+        var list = new List<OcrEngine> { first };
+        for (int i = 1; i < count; i++)
+        {
+            try { if (OcrEngine.TryCreateFromLanguage(first.RecognizerLanguage) is { } e) list.Add(e); }
+            catch { break; }
+        }
+        _engines = list.ToArray();
+        Log.Write($"Texterkennung: {first.RecognizerLanguage.DisplayName}, {_engines.Length} parallel");
     }
 
     private static OcrEngine? TryLang(string tag)
@@ -52,68 +68,118 @@ public sealed class ScreenOcr
 
     /// <summary>Liest einen Monitor. Wörter in physischen Pixeln relativ zur linken oberen Ecke des Monitors.</summary>
     /// <returns>Alle Zeilen und ob sich etwas geändert hat.</returns>
+    /// <remarks>
+    /// Blitz-Durchgang: Ändert sich viel auf einmal (Fensterwechsel, Scrollen), wird zuerst ohne Vergrößerung gelesen
+    /// – das ist etwa doppelt so schnell und findet fast alles. Im nächsten Takt wird derselbe Bereich genau nachgelesen.
+    /// </remarks>
     public async Task<(List<OcrLine> Lines, bool Changed)> ReadAsync(string monitorId, Drawing.Rectangle bounds, double scale)
     {
         var st = _state.GetOrAdd(monitorId, _ => new MonitorState());
-        if (st.Size != bounds.Size) { st.Bands.Reset(); st.Lines = new(); st.Size = bounds.Size; }
-
-        using var shot = new Drawing.Bitmap(bounds.Width, bounds.Height, Imaging.PixelFormat.Format32bppArgb);
+        if (st.Size != bounds.Size || st.Shot == null)
+        {
+            st.Bands.Reset(); st.Lines = new(); st.Refine = new(); st.Size = bounds.Size;
+            st.Shot?.Dispose();
+            st.Shot = new Drawing.Bitmap(bounds.Width, bounds.Height, Imaging.PixelFormat.Format32bppArgb);
+        }
+        var shot = st.Shot;
         using (var g = Drawing.Graphics.FromImage(shot))
             g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, bounds.Size, Drawing.CopyPixelOperation.SourceCopy);
 
         var dirty = st.Bands.Update(BandHashes(shot), bounds.Height);
-        if (dirty.Count == 0) return (st.Lines, false);
+        if (dirty.Count == 0)
+        {
+            if (st.Refine.Count == 0) return (st.Lines, false);
+            // Ruhiger Moment: grob gelesene Bereiche jetzt genau lesen
+            var refine = st.Refine;
+            st.Refine = new();
+            var exact = await RecognizeAsync(shot, refine, bounds.Width, scale);
+            st.Lines = ChangeBands.Merge(st.Lines, refine, exact);
+            return (st.Lines, true);
+        }
 
-        var fresh = new List<OcrLine>();
-        foreach (var (y, h) in dirty)
-            fresh.AddRange(await RecognizeStripAsync(shot, new Drawing.Rectangle(0, y, bounds.Width, h), scale));
-
+        int total = dirty.Sum(d => d.Height);
+        bool flash = scale > 1.05 && total > 4 * ChunkHeight;
+        var fresh = await RecognizeAsync(shot, dirty, bounds.Width, flash ? 1.0 : scale);
         st.Lines = ChangeBands.Merge(st.Lines, dirty, fresh);
+        st.Refine = flash ? dirty : RemoveCovered(st.Refine, dirty);
         return (st.Lines, true);
     }
 
+    private static List<(int Y, int Height)> RemoveCovered(List<(int Y, int Height)> refine, List<(int Y, int Height)> done) =>
+        refine.Where(r => !done.Any(d => d.Y <= r.Y && d.Y + d.Height >= r.Y + r.Height)).ToList();
+
     public void ClearCache()
     {
-        foreach (var s in _state.Values) s.Bands.Reset();
+        foreach (var s in _state.Values) { s.Bands.Reset(); s.Refine = new(); }
     }
 
-    private async Task<List<OcrLine>> RecognizeStripAsync(Drawing.Bitmap shot, Drawing.Rectangle strip, double scale)
+    /// <summary>Teilt die Bereiche in Stücke und liest sie gleichzeitig mit allen Erkennern.</summary>
+    private async Task<List<OcrLine>> RecognizeAsync(Drawing.Bitmap shot, List<(int Y, int Height)> ranges, int width, double scale)
+    {
+        var chunks = new List<Drawing.Rectangle>();
+        foreach (var (y, h) in ranges)
+        {
+            for (int cy = y; cy < y + h; cy += ChunkHeight)
+            {
+                int top = Math.Max(y, cy - (cy > y ? ChunkOverlap : 0));
+                int bottom = Math.Min(y + h, cy + ChunkHeight);
+                chunks.Add(new Drawing.Rectangle(0, top, width, bottom - top));
+            }
+        }
+
+        // Bilder nacheinander vorbereiten (GDI+ ist nicht threadsicher), dann parallel erkennen
+        var prepared = chunks.Select(c => Prepare(shot, c, scale)).ToList();
+        var results = new List<OcrLine>[prepared.Count];
+        try
+        {
+            for (int i = 0; i < prepared.Count; i += _engines.Length)
+            {
+                var batch = Enumerable.Range(i, Math.Min(_engines.Length, prepared.Count - i))
+                    .Select(async k => results[k] = await RecognizeOneAsync(_engines[k - i], prepared[k], chunks[k]));
+                await Task.WhenAll(batch);
+            }
+        }
+        finally
+        {
+            foreach (var p in prepared) p.Bitmap.Dispose();
+        }
+        return results.SelectMany(r => r).ToList();
+    }
+
+    private sealed record Prepared(SoftwareBitmap Bitmap, double Scale);
+
+    private static Prepared Prepare(Drawing.Bitmap shot, Drawing.Rectangle strip, double scale)
     {
         double s = Math.Clamp(scale, 0.5, 3);
         uint max = OcrEngine.MaxImageDimension;
         int w = (int)(strip.Width * s), h = (int)(strip.Height * s);
         if (w > max) { s = (double)max / strip.Width; w = (int)max; h = (int)(strip.Height * s); }
+        if (h > max) { s = (double)max / strip.Height; w = (int)(strip.Width * s); h = (int)max; }
         // Texterkennung verlangt eine Mindestgröße
         if (h < 40) { s = Math.Max(s, 40.0 / strip.Height); w = (int)(strip.Width * s); h = (int)(strip.Height * s); }
+
+        if (Math.Abs(s - 1) < 0.01)
+            return new Prepared(ToSoftwareBitmap(shot, strip), 1);
 
         using var img = new Drawing.Bitmap(w, h, Imaging.PixelFormat.Format32bppArgb);
         using (var g = Drawing.Graphics.FromImage(img))
         {
-            g.InterpolationMode = Math.Abs(s - 1) < 0.01
-                ? Drawing.Drawing2D.InterpolationMode.NearestNeighbor
-                : Drawing.Drawing2D.InterpolationMode.Bilinear;
+            g.InterpolationMode = Drawing.Drawing2D.InterpolationMode.Bilinear;
             g.PixelOffsetMode = Drawing.Drawing2D.PixelOffsetMode.Half;
             g.DrawImage(shot, new Drawing.Rectangle(0, 0, w, h), strip, Drawing.GraphicsUnit.Pixel);
         }
+        return new Prepared(ToSoftwareBitmap(img, new Drawing.Rectangle(0, 0, w, h)), s);
+    }
 
-        var lines = new List<OcrLine>();
-        int tileH = (int)Math.Min(h, max), overlap = 160;
-        for (int ty = 0; ty < h; ty += Math.Max(1, tileH - overlap))
-        {
-            int ch = Math.Min(tileH, h - ty);
-            using var sb = ToSoftwareBitmap(img, new Drawing.Rectangle(0, ty, w, ch));
-            var result = await _engine.RecognizeAsync(sb);
-            foreach (var line in result.Lines)
-            {
-                lines.Add(new OcrLine(line.Words.Select(wd => new OcrWord(wd.Text, new PixelRect(
-                    strip.X + wd.BoundingRect.X / s,
-                    strip.Y + (wd.BoundingRect.Y + ty) / s,
-                    wd.BoundingRect.Width / s,
-                    wd.BoundingRect.Height / s))).ToList()));
-            }
-            if (ty + ch >= h) break;
-        }
-        return lines;
+    private static async Task<List<OcrLine>> RecognizeOneAsync(OcrEngine engine, Prepared p, Drawing.Rectangle strip)
+    {
+        var result = await engine.RecognizeAsync(p.Bitmap);
+        double s = p.Scale;
+        return result.Lines.Select(line => new OcrLine(line.Words.Select(wd => new OcrWord(wd.Text, new PixelRect(
+            strip.X + wd.BoundingRect.X / s,
+            strip.Y + wd.BoundingRect.Y / s,
+            wd.BoundingRect.Width / s,
+            wd.BoundingRect.Height / s))).ToList())).ToList();
     }
 
     private static SoftwareBitmap ToSoftwareBitmap(Drawing.Bitmap bmp, Drawing.Rectangle area)

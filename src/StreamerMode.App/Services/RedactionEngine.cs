@@ -163,7 +163,7 @@ public sealed class RedactionEngine : IDisposable
             catch (Exception ex) { Log.Write("Fehler beim Scannen: " + ex.GetType().Name + ": " + ex.Message); }
             finally { _scanLock.Release(); }
 
-            try { await _wake.WaitAsync(Math.Max(50, _settings.ScanIntervalMs), ct); }
+            try { await _wake.WaitAsync(Math.Max(30, _settings.ScanIntervalMs), ct); }
             catch (OperationCanceledException) { break; }
         }
     }

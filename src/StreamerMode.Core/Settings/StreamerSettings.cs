@@ -72,7 +72,7 @@ public sealed class StreamerSettings
     public bool SuppressNotifications { get; set; } = true;
 
     // --- Erkennung ---
-    public int ScanIntervalMs { get; set; } = 150;
+    public int ScanIntervalMs { get; set; } = 50;
     public int HoldMs { get; set; } = 2000;
     public int PaddingPx { get; set; } = 4;
     public double OcrScale { get; set; } = 1.5;
@@ -109,7 +109,7 @@ public sealed class StreamerSettings
             }
         }
         TriggerProcesses = null;
-        if (ScanIntervalMs > 400) ScanIntervalMs = 150; // alte, langsame Voreinstellung
+        if (ScanIntervalMs > 100) ScanIntervalMs = 50; // alte, langsamere Voreinstellungen (400, 150 ms)
     }
 }
 

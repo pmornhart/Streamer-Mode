@@ -13,7 +13,7 @@
     <AssemblyName>StreamerMode</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Product>Streamer Mode</Product>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <ApplicationIcon>..\..\assets\StreamerMode.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <NoWarn>$(NoWarn);WFAC010</NoWarn>

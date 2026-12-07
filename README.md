@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white" alt="Windows 10 | 11">
-  <img src="https://img.shields.io/badge/Version-1.1.0-E5383B" alt="Version 1.1.0">
+  <img src="https://img.shields.io/badge/Version-1.2.0-E5383B" alt="Version 1.2.0">
   <img src="https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet&logoColor=white" alt=".NET 8">
   <img src="https://img.shields.io/badge/OBS-28%2B-302E31?logo=obsstudio&logoColor=white" alt="OBS 28+">
   <img src="https://img.shields.io/badge/Lizenz-privat-555" alt="Lizenz privat">
@@ -21,7 +21,7 @@ Telefonnummern, Adressen, E-Mails, Passwörter, Stream-Keys und alles, was du se
 |---|---|
 | 🙈 **Du siehst alles, die Zuschauer nicht** | Über OBS werden die Balken nur ins Stream-Bild gelegt. Dein Bildschirm bleibt normal. |
 | 🖥️ **Auch für Discord, Zoom & Co.** | Auf Wunsch schwärzt Streamer Mode direkt auf dem Bildschirm – das funktioniert mit jeder App. |
-| ⚡ **Blitzschnell** | Liest nur die Stellen neu, die sich geändert haben, und reagiert sofort beim Fensterwechsel. |
+| ⚡ **Blitzschnell** | Schaut 20-mal pro Sekunde nach, liest nur geänderte Stellen und nutzt dafür mehrere Prozessorkerne gleichzeitig. |
 | 🧩 **Apps mit Icons** | Wähle deine Apps aus einer Liste (Outlook, Thunderbird, Passwortmanager …). Ist eine offen, geht der Modus an. |
 | 🌐 **Websites sperren** | Trag Seiten wie PayPal, Gmail oder dein Online-Banking ein – sie werden automatisch komplett abgedeckt. |
 | 🎥 **Startet mit OBS, Meld & Co.** | Schaltet sich ein, sobald du mit OBS live gehst – oder sobald Meld Studio, Streamlabs, XSplit, Twitch Studio, PRISM oder vMix offen ist. |
@@ -85,7 +85,7 @@ das Protokoll in `log.txt` enthält keine erkannten Inhalte. Nur für Website-Ic
 ## ⚠️ Gut zu wissen
 
 - Texterkennung ist sehr gut, aber nicht perfekt. **Mach vor dem ersten Stream eine Testaufnahme.**
-- Neu erscheinender Text wird nach etwa 0,2–0,5 Sekunden abgedeckt. Für heikle Apps den Modus schon vorher einschalten
+- Neu erscheinender Text wird meist nach etwa 0,1–0,3 Sekunden abgedeckt. Für heikle Apps den Modus schon vorher einschalten
   (Auslöser „App läuft“) oder den Durchblitz-Schutz nutzen.
 - Exklusive Vollbild-Spiele liegen über dem Bildschirm-Overlay (in OBS wirken die Masken trotzdem).
 - „Nicht stören“ schaltet Windows ohne offizielle Schnittstelle: Die App nutzt dieselben Schalter wie die Windows-Einstellungen.
