@@ -35,7 +35,8 @@ PLZ und Ort · Passwörter, API-Schlüssel und Tokens · Twitch- und YouTube-Str
 
 ## 🚀 Installation
 
-1. Unter [**Releases**](../../releases/latest) die Datei **`StreamerMode.zip`** herunterladen und entpacken.
+1. Auf GitHub oben auf [**Actions**](../../actions/workflows/build.yml) → neuester Lauf von **„Download bauen“** → unten bei **Artifacts** auf **StreamerMode** klicken. Die Zip-Datei entpacken.
+   (Gibt es ein [Release](../../releases/latest), geht es auch dort.)
 2. **`StreamerMode.exe`** doppelklicken – eine Installation ist nicht nötig.
    Meldet Windows „Der Computer wurde durch Windows geschützt“: **Weitere Informationen → Trotzdem ausführen**.
 3. Das Symbol erscheint unten rechts in der Taskleiste: **grau = aus, farbig = an**.

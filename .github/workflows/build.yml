@@ -1,0 +1,33 @@
+name: Download bauen
+
+# Baut bei jedem Push auf main die Windows-App und legt sie zum Herunterladen ab:
+# Actions → „Download bauen“ → neuester Lauf → unten bei „Artifacts“ auf „StreamerMode“ klicken.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: App bauen
+        shell: pwsh
+        run: |
+          dotnet publish src/StreamerMode.App -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o StreamerMode
+          Copy-Item Update.cmd StreamerMode/
+          Copy-Item README.md StreamerMode/LIESMICH.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StreamerMode
+          path: StreamerMode/
+          retention-days: 90
