@@ -2,138 +2,324 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Shapes;
+using StreamerMode.App.Native;
 using StreamerMode.App.Services;
 using StreamerMode.Core.Activation;
 using StreamerMode.Core.Detection;
+using StreamerMode.Core.Settings;
 
 namespace StreamerMode.App;
 
 public partial class MainWindow : Window
 {
+    private static readonly (string Hex, string Name)[] Colors =
+    {
+        ("#000000", "Schwarz"), ("#1F2430", "Dunkelgrau"), ("#E5383B", "Rot"), ("#7C3AED", "Lila"), ("#2563EB", "Blau"),
+    };
+
     private readonly Dictionary<SensitiveCategory, CheckBox> _categories = new();
+    private readonly System.Collections.ObjectModel.ObservableCollection<TriggerRow> _rows = new();
     private bool _loading;
+
+    private static App AppRef => App.Current;
+    private static StreamerSettings S => App.Current.Settings;
 
     public MainWindow()
     {
         InitializeComponent();
+        VersionText.Text = "Version " + UpdateService.Current;
+        TriggerList.ItemsSource = _rows;
+
         foreach (var c in Enum.GetValues<SensitiveCategory>())
         {
-            var cb = new CheckBox { Content = c.DisplayName() };
+            var cb = new CheckBox { Style = (Style)FindResource("Switch"), Content = c.DisplayName(), Margin = new Thickness(0, 6, 24, 6) };
+            cb.Click += OnCommit;
             _categories[c] = cb;
-            CategoryPanel.Children.Add(cb);
+            CategoryGrid.Children.Add(cb);
         }
+        foreach (var (hex, name) in Colors)
+        {
+            var b = new Button { Style = (Style)FindResource("IconButton"), Width = 38, Height = 38, Margin = new Thickness(0, 0, 8, 0), ToolTip = name, Tag = hex };
+            b.Content = new Ellipse
+            {
+                Width = 26, Height = 26, Fill = (Brush)new BrushConverter().ConvertFromString(hex)!,
+                Stroke = (Brush)FindResource("Line"), StrokeThickness = 2,
+            };
+            b.Click += OnColor;
+            ColorPanel.Children.Add(b);
+        }
+
         LoadFromSettings();
-        App.Current.StatusChanged += OnStatusChanged;
+        AppRef.StatusChanged += OnStatusChanged;
         OnStatusChanged();
     }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        Win32Windows.UseDarkTitleBar(new WindowInteropHelper(this).Handle);
+    }
+
+    // ---------------- Laden ----------------
 
     private void LoadFromSettings()
     {
         _loading = true;
-        var s = App.Current.Settings;
-        ModeOn.IsChecked = s.Mode == ActivationMode.On;
-        ModeAuto.IsChecked = s.Mode == ActivationMode.Automatic;
-        ModeOff.IsChecked = s.Mode == ActivationMode.Off;
-        foreach (var (c, cb) in _categories) cb.IsChecked = s.EnabledCategories.Contains(c);
-        CustomTerms.Text = string.Join(Environment.NewLine, s.CustomTerms);
-        ProcessEnabled.IsChecked = s.ProcessTriggersEnabled;
-        Processes.Text = string.Join(Environment.NewLine, s.TriggerProcesses);
-        ObsEnabled.IsChecked = s.ObsEnabled;
-        ObsHost.Text = s.ObsHost;
-        ObsPort.Text = s.ObsPort.ToString(CultureInfo.InvariantCulture);
-        ObsPassword.Password = SettingsStore.Unprotect(s.ObsPasswordProtected) ?? "";
-        ObsOnStream.IsChecked = s.ObsActivateOnStream;
-        ObsOnRecord.IsChecked = s.ObsActivateOnRecord;
-        ObsWhenRunning.IsChecked = s.ObsActivateWhenRunning;
-        SuppressNotifications.IsChecked = s.SuppressNotifications;
-        Hotkey.Text = s.Hotkey;
-        Interval.Text = s.ScanIntervalMs.ToString(CultureInfo.InvariantCulture);
-        Hold.Text = s.HoldMs.ToString(CultureInfo.InvariantCulture);
-        PaddingBox.Text = s.PaddingPx.ToString(CultureInfo.InvariantCulture);
-        Accuracy.SelectedIndex = s.OcrScale >= 1.9 ? 2 : s.OcrScale >= 1.4 ? 1 : 0;
-        BarColor.Text = s.BarColor;
-        CoverUntilScan.IsChecked = s.CoverScreenUntilFirstScan;
-        Autostart.IsChecked = s.StartWithWindows;
-        StartMinimized.IsChecked = s.StartMinimized;
+        foreach (var (c, cb) in _categories) cb.IsChecked = S.EnabledCategories.Contains(c);
+        CustomTerms.Text = string.Join(Environment.NewLine, S.CustomTerms);
+        ObsEnabled.IsChecked = S.ObsEnabled;
+        ObsHost.Text = S.ObsHost;
+        ObsPort.Text = S.ObsPort.ToString(CultureInfo.InvariantCulture);
+        ObsPassword.Password = SettingsStore.Unprotect(S.ObsPasswordProtected) ?? "";
+        ObsOnStream.IsChecked = S.ObsActivateOnStream;
+        ObsOnRecord.IsChecked = S.ObsActivateOnRecord;
+        ObsWhenRunning.IsChecked = S.ObsActivateWhenRunning;
+        (S.ObsSafetyDelayMs switch { <= 0 => Delay0, <= 300 => Delay300, <= 600 => Delay600, _ => Delay1000 }).IsChecked = true;
+        SuppressNotifications.IsChecked = S.SuppressNotifications;
+        Autostart.IsChecked = S.StartWithWindows;
+        StartMinimized.IsChecked = S.StartMinimized;
+        CheckUpdates.IsChecked = S.CheckForUpdates;
+        Hotkey.Text = S.Hotkey;
+        (S.OcrScale >= 1.9 ? Acc2 : S.OcrScale >= 1.4 ? Acc15 : Acc1).IsChecked = true;
+        (S.Target switch { RedactionTarget.Obs => TargetObs, RedactionTarget.Both => TargetBoth, _ => TargetScreen }).IsChecked = true;
+        UpdateColorSelection();
+        RebuildTriggerRows();
         _loading = false;
+    }
+
+    private void RebuildTriggerRows()
+    {
+        _rows.Clear();
+        foreach (var t in S.Triggers) _rows.Add(new TriggerRow(t, Commit));
+        TriggerEmpty.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void UpdateColorSelection()
+    {
+        foreach (Button b in ColorPanel.Children)
+            if (b.Content is Ellipse e)
+                e.Stroke = string.Equals((string)b.Tag, S.BarColor, StringComparison.OrdinalIgnoreCase)
+                    ? (Brush)FindResource("Ink") : (Brush)FindResource("Line");
+    }
+
+    // ---------------- Speichern (sofort) ----------------
+
+    private void Commit()
+    {
+        if (_loading) return;
+        S.EnabledCategories = _categories.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key).ToList();
+        S.CustomTerms = CustomTerms.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Distinct().ToList();
+        S.SuppressNotifications = SuppressNotifications.IsChecked == true;
+        S.StartWithWindows = Autostart.IsChecked == true;
+        S.StartMinimized = StartMinimized.IsChecked == true;
+        S.CheckForUpdates = CheckUpdates.IsChecked == true;
+        AppRef.ApplySettings();
+    }
+
+    private void OnCommit(object sender, RoutedEventArgs e) => Commit();
+    private void OnTextChangedCommit(object sender, RoutedEventArgs e) => Commit();
+
+    private void OnObsCommit(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        S.ObsEnabled = ObsEnabled.IsChecked == true;
+        S.ObsHost = string.IsNullOrWhiteSpace(ObsHost.Text) ? "localhost" : ObsHost.Text.Trim();
+        S.ObsPort = int.TryParse(ObsPort.Text.Trim(), out var p) ? Math.Clamp(p, 1, 65535) : 4455;
+        S.ObsPasswordProtected = SettingsStore.Protect(ObsPassword.Password);
+        S.ObsActivateOnStream = ObsOnStream.IsChecked == true;
+        S.ObsActivateOnRecord = ObsOnRecord.IsChecked == true;
+        S.ObsActivateWhenRunning = ObsWhenRunning.IsChecked == true;
+        Commit();
+    }
+
+    private void OnDelayChecked(object sender, RoutedEventArgs e)
+    {
+        if (_loading || sender is not RadioButton { Tag: string tag }) return;
+        S.ObsSafetyDelayMs = int.Parse(tag, CultureInfo.InvariantCulture);
+        Commit();
+    }
+
+    private void OnAccuracyChecked(object sender, RoutedEventArgs e)
+    {
+        if (_loading || sender is not RadioButton { Tag: string tag }) return;
+        S.OcrScale = double.Parse(tag, CultureInfo.InvariantCulture);
+        Commit();
+    }
+
+    private void OnColor(object sender, RoutedEventArgs e)
+    {
+        S.BarColor = (string)((Button)sender).Tag;
+        UpdateColorSelection();
+        Commit();
     }
 
     private void OnModeChecked(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        var mode = ModeOn.IsChecked == true ? ActivationMode.On
-                 : ModeOff.IsChecked == true ? ActivationMode.Off
-                 : ActivationMode.Automatic;
-        App.Current.SetMode(mode);
+        AppRef.SetMode(ModeOn.IsChecked == true ? ActivationMode.On : ModeOff.IsChecked == true ? ActivationMode.Off : ActivationMode.Automatic);
     }
 
-    private void OnSave(object sender, RoutedEventArgs e)
+    private void OnTargetChecked(object sender, RoutedEventArgs e)
     {
-        var s = App.Current.Settings;
-        s.EnabledCategories = _categories.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key).ToList();
-        s.CustomTerms = Lines(CustomTerms.Text);
-        s.ProcessTriggersEnabled = ProcessEnabled.IsChecked == true;
-        s.TriggerProcesses = Lines(Processes.Text);
-        s.ObsEnabled = ObsEnabled.IsChecked == true;
-        s.ObsHost = string.IsNullOrWhiteSpace(ObsHost.Text) ? "localhost" : ObsHost.Text.Trim();
-        s.ObsPort = Int(ObsPort.Text, 4455, 1, 65535);
-        s.ObsPasswordProtected = SettingsStore.Protect(ObsPassword.Password);
-        s.ObsActivateOnStream = ObsOnStream.IsChecked == true;
-        s.ObsActivateOnRecord = ObsOnRecord.IsChecked == true;
-        s.ObsActivateWhenRunning = ObsWhenRunning.IsChecked == true;
-        s.SuppressNotifications = SuppressNotifications.IsChecked == true;
-        s.Hotkey = Hotkey.Text.Trim();
-        s.ScanIntervalMs = Int(Interval.Text, 600, 150, 10000);
-        s.HoldMs = Int(Hold.Text, 2500, 0, 60000);
-        s.PaddingPx = Int(PaddingBox.Text, 4, 0, 50);
-        s.OcrScale = Accuracy.SelectedItem is ComboBoxItem { Tag: string tag }
-            ? double.Parse(tag, CultureInfo.InvariantCulture) : 1.5;
-        s.BarColor = BarColor.Text.Trim();
-        s.CoverScreenUntilFirstScan = CoverUntilScan.IsChecked == true;
-        s.StartWithWindows = Autostart.IsChecked == true;
-        s.StartMinimized = StartMinimized.IsChecked == true;
-
-        App.Current.ApplySettings();
-        SaveInfo.Text = "Gespeichert ✓";
-        LoadFromSettings(); // korrigierte Werte (z. B. begrenzte Zahlen) anzeigen
+        if (_loading) return;
+        S.Target = TargetObs.IsChecked == true ? RedactionTarget.Obs : TargetBoth.IsChecked == true ? RedactionTarget.Both : RedactionTarget.Screen;
+        // OBS gewählt, aber nicht eingerichtet: gleich zur OBS-Seite führen
+        if (S.Target != RedactionTarget.Screen && !S.ObsEnabled)
+        {
+            S.ObsEnabled = true;
+            _loading = true; ObsEnabled.IsChecked = true; _loading = false;
+        }
+        Commit();
+        OnStatusChanged();
     }
 
-    private void OnClose(object sender, RoutedEventArgs e) => Hide();
-
-    protected override void OnClosing(CancelEventArgs e)
+    private void OnPower(object sender, RoutedEventArgs e)
     {
-        // Schließen versteckt nur das Fenster; beendet wird über das Taskleisten-Symbol.
-        e.Cancel = true;
-        Hide();
+        AppRef.SetMode(PowerButton.IsChecked == true ? ActivationMode.On : ActivationMode.Off);
     }
+
+    private void OnHotkeyKeyDown(object sender, KeyEventArgs e)
+    {
+        e.Handled = true;
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin)
+            return;
+        if (key is Key.Back or Key.Delete) { S.Hotkey = ""; Hotkey.Text = ""; Commit(); return; }
+        var parts = new List<string>();
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) parts.Add("Ctrl");
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) parts.Add("Alt");
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) parts.Add("Shift");
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Windows)) parts.Add("Win");
+        if (parts.Count == 0 && key is not (>= Key.F1 and <= Key.F24)) return; // einzelne Taste ohne Strg/Alt wäre zu leicht versehentlich
+        parts.Add(key.ToString());
+        S.Hotkey = string.Join("+", parts);
+        Hotkey.Text = S.Hotkey;
+        Commit();
+        OnStatusChanged();
+    }
+
+    // ---------------- Apps & Websites ----------------
+
+    private void OnAddApp(object sender, RoutedEventArgs e) => OpenPicker(PickerMode.Apps);
+    private void OnAddWebsite(object sender, RoutedEventArgs e) => OpenPicker(PickerMode.Websites);
+
+    private void OpenPicker(PickerMode mode)
+    {
+        var picker = new AppPickerWindow(mode) { Owner = this };
+        if (picker.ShowDialog() != true || picker.Result == null) return;
+        var t = picker.Result;
+        bool exists = S.Triggers.Any(x => x.Kind == t.Kind && string.Equals(x.Match, t.Match, StringComparison.OrdinalIgnoreCase));
+        if (!exists) S.Triggers.Add(t);
+        RebuildTriggerRows();
+        Commit();
+    }
+
+    private void OnRemoveTrigger(object sender, RoutedEventArgs e)
+    {
+        if (((Button)sender).Tag is not TriggerRow row) return;
+        S.Triggers.Remove(row.Entry);
+        RebuildTriggerRows();
+        Commit();
+    }
+
+    // ---------------- Navigation ----------------
+
+    private void OnNav(object sender, RoutedEventArgs e)
+    {
+        if (PageStart == null || sender is not RadioButton { Tag: string page }) return;
+        foreach (var p in new FrameworkElement[] { PageStart, PageTriggers, PageWhat, PageObs, PageSettings })
+            p.Visibility = p.Name == page ? Visibility.Visible : Visibility.Collapsed;
+        Scroller.ScrollToTop();
+    }
+
+    // ---------------- Updates ----------------
+
+    private async void OnCheckUpdate(object sender, RoutedEventArgs e)
+    {
+        UpdateStatus.Text = "Suche …";
+        UpdateStatus.Text = await AppRef.CheckForUpdateAsync(interactive: true);
+        OnStatusChanged();
+    }
+
+    private async void OnInstallUpdate(object sender, RoutedEventArgs e)
+    {
+        UpdateButton.IsEnabled = false;
+        UpdateButton.Content = "Lade herunter …";
+        var progress = new Progress<double>(p => UpdateButton.Content = $"Lade herunter … {p:P0}");
+        try { await AppRef.InstallUpdateAsync(progress); }
+        catch (Exception ex)
+        {
+            UpdateButton.IsEnabled = true;
+            UpdateButton.Content = "Update installieren";
+            MessageBox.Show(this, ex.Message, "Update", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    // ---------------- Status ----------------
 
     private void OnStatusChanged()
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(OnStatusChanged); return; }
-        var app = App.Current;
-        bool active = app.Controller.IsActive;
-        StatusTitle.Text = active ? "Streamer Mode ist AKTIV" : "Streamer Mode ist inaktiv";
-        StatusReason.Text = app.Controller.Reason;
-        StatusBar.Background = new SolidColorBrush(active ? Color.FromRgb(198, 40, 40) : Color.FromRgb(90, 90, 90));
-        HotkeyHint.Text = string.IsNullOrEmpty(app.HotkeyError) ? app.Settings.Hotkey : "";
-        ObsStatus.Text = "OBS: " + app.ObsStatus;
-
-        var errors = new[] { app.Engine.LastError, app.HotkeyError }.Where(x => !string.IsNullOrEmpty(x)).ToList();
-        OcrError.Text = string.Join(Environment.NewLine, errors);
-        OcrError.Visibility = errors.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var c = AppRef.Controller;
+        bool active = c.IsActive;
 
         _loading = true;
-        ModeOn.IsChecked = app.Controller.Mode == ActivationMode.On;
-        ModeAuto.IsChecked = app.Controller.Mode == ActivationMode.Automatic;
-        ModeOff.IsChecked = app.Controller.Mode == ActivationMode.Off;
+        PowerButton.IsChecked = active;
+        ModeOn.IsChecked = c.Mode == ActivationMode.On;
+        ModeAuto.IsChecked = c.Mode == ActivationMode.Automatic;
+        ModeOff.IsChecked = c.Mode == ActivationMode.Off;
         _loading = false;
+
+        StatusTitle.Text = active ? "Streamer Mode ist an" : "Streamer Mode ist aus";
+        var reason = c.Reason;
+        if (active && AppRef.Engine.Output.Length > 0) reason += " · schwärzt " + AppRef.Engine.Output;
+        StatusReason.Text = char.ToUpper(reason[0]) + reason[1..] + ".";
+
+        Chips.Children.Clear();
+        if (!string.IsNullOrEmpty(S.Hotkey)) AddChip("Tastenkürzel " + S.Hotkey.Replace("Ctrl", "Strg").Replace("Shift", "Umschalt"), "Muted");
+        if (S.ObsEnabled) AddChip(AppRef.ObsConnected ? "OBS verbunden" : "OBS nicht verbunden", AppRef.ObsConnected ? "Ok" : "Warn");
+        if (active && S.SuppressNotifications) AddChip("Benachrichtigungen stumm", "Ok");
+
+        ObsStatus.Text = AppRef.ObsStatus;
+        ObsDot.Fill = (Brush)FindResource(AppRef.ObsConnected ? "Ok" : S.ObsEnabled ? "Warn" : "Muted");
+
+        if (S.Target == RedactionTarget.Obs && !AppRef.ObsCanMask)
+        {
+            TargetHint.Text = AppRef.ObsConnected
+                ? "OBS ist verbunden, aber in der aktuellen Szene gibt es keine „Bildschirmaufnahme“. Bis dahin wird sicherheitshalber auf dem Bildschirm geschwärzt."
+                : "OBS ist nicht verbunden (Seite „OBS“). Bis dahin wird sicherheitshalber auf dem Bildschirm geschwärzt.";
+            TargetHint.Visibility = Visibility.Visible;
+        }
+        else TargetHint.Visibility = Visibility.Collapsed;
+
+        var errors = new[] { AppRef.Engine.LastError, AppRef.HotkeyError }.Where(x => !string.IsNullOrEmpty(x)).ToList();
+        ErrorText.Text = string.Join(Environment.NewLine, errors);
+        ErrorText.Visibility = errors.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        if (AppRef.AvailableUpdate is { } upd)
+        {
+            UpdateButton.Visibility = Visibility.Visible;
+            if (UpdateButton.IsEnabled) UpdateButton.Content = $"Update auf {upd.Version} installieren";
+        }
+        else UpdateButton.Visibility = Visibility.Collapsed;
     }
 
-    private static List<string> Lines(string text) =>
-        text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Distinct().ToList();
+    private void AddChip(string text, string colorKey)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        panel.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = (Brush)FindResource(colorKey), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
+        panel.Children.Add(new TextBlock { Text = text, FontSize = 13 });
+        Chips.Children.Add(new Border { Style = (Style)FindResource("Chip"), Child = panel });
+    }
 
-    private static int Int(string text, int fallback, int min, int max) =>
-        int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v)
-            ? Math.Clamp(v, min, max) : fallback;
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        Commit(); // ungespeicherte Texte übernehmen
+        e.Cancel = true; // Fenster nur verstecken, die App läuft im Infobereich weiter
+        Hide();
+    }
 }

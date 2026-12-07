@@ -3,74 +3,110 @@ using StreamerMode.Core.Detection;
 
 namespace StreamerMode.Core.Settings;
 
+/// <summary>Wo geschwärzt wird.</summary>
+public enum RedactionTarget
+{
+    /// <summary>Nur im OBS-Bild. Du siehst alles normal, die Zuschauer sehen Balken.</summary>
+    Obs,
+    /// <summary>Auf dem ganzen Bildschirm (für Discord, Zoom, Teams …). Du siehst die Balken auch.</summary>
+    Screen,
+    /// <summary>Beides.</summary>
+    Both,
+}
+
+public enum TriggerKind { App, Website }
+
+/// <summary>Ein Programm oder eine Website, die den Streamer Mode auslöst oder ganz abgedeckt wird.</summary>
+public sealed class TriggerEntry
+{
+    public TriggerKind Kind { get; set; }
+
+    /// <summary>App: Prozessname ohne .exe (z. B. „outlook“). Website: Adresse oder Wort (z. B. „paypal.com“).</summary>
+    public string Match { get; set; } = "";
+
+    public string DisplayName { get; set; } = "";
+
+    /// <summary>Pfad zur .exe für das Icon (nur App).</summary>
+    public string? IconPath { get; set; }
+
+    /// <summary>Streamer Mode einschalten, sobald die App läuft / die Seite offen ist.</summary>
+    public bool Activates { get; set; } = true;
+
+    /// <summary>Das ganze Fenster abdecken statt nur sensible Stellen.</summary>
+    public bool CoverWindow { get; set; }
+}
+
 public sealed class StreamerSettings
 {
-    /// <summary>Aus / An / Automatisch beim Start der App.</summary>
     public ActivationMode Mode { get; set; } = ActivationMode.Automatic;
+    public RedactionTarget Target { get; set; } = RedactionTarget.Screen;
 
     public List<SensitiveCategory> EnabledCategories { get; set; } = Enum.GetValues<SensitiveCategory>().ToList();
-
-    /// <summary>Eigene Begriffe, die immer geschwärzt werden (eigener Name, Adresse, Benutzername …).</summary>
     public List<string> CustomTerms { get; set; } = new();
 
-    // --- Auslöser: Programme ---
-    public bool ProcessTriggersEnabled { get; set; } = true;
+    public List<TriggerEntry> Triggers { get; set; } = DefaultTriggers();
 
-    public List<string> TriggerProcesses { get; set; } = new()
-    {
-        "outlook",      // Outlook klassisch
-        "olk",          // neues Outlook
-        "HxOutlook",    // Windows Mail (alt)
-        "thunderbird",
-        "mailspring",
-        "1Password",
-        "KeePass",
-        "KeePassXC",
-        "Bitwarden",
-    };
+    /// <summary>Alt (bis 1.0): wird beim Laden in <see cref="Triggers"/> übernommen.</summary>
+    public List<string>? TriggerProcesses { get; set; }
 
-    // --- Auslöser: OBS ---
+    // --- OBS ---
     public bool ObsEnabled { get; set; }
     public string ObsHost { get; set; } = "localhost";
     public int ObsPort { get; set; } = 4455;
-
-    /// <summary>Mit DPAPI verschlüsselt (nur dieser Windows-Benutzer kann es lesen).</summary>
     public string? ObsPasswordProtected { get; set; }
-
     public bool ObsActivateOnStream { get; set; } = true;
     public bool ObsActivateOnRecord { get; set; } = true;
-
-    /// <summary>Wenn OBS selbst läuft (auch ohne Stream), aktivieren.</summary>
     public bool ObsActivateWhenRunning { get; set; }
+
+    /// <summary>
+    /// Verzögert in OBS nur das Bildschirm-Bild um so viele ms (0 = aus). Dann sind die Balken schon da,
+    /// bevor der Text im Stream erscheint – nichts blitzt durch.
+    /// </summary>
+    public int ObsSafetyDelayMs { get; set; }
 
     // --- Benachrichtigungen ---
     public bool SuppressNotifications { get; set; } = true;
 
     // --- Erkennung ---
-    public int ScanIntervalMs { get; set; } = 600;
-
-    /// <summary>Wie lange eine Schwärzung nach dem letzten Treffer stehen bleibt.</summary>
-    public int HoldMs { get; set; } = 2500;
-
-    /// <summary>Rand um jede Schwärzung in Pixeln.</summary>
+    public int ScanIntervalMs { get; set; } = 150;
+    public int HoldMs { get; set; } = 2000;
     public int PaddingPx { get; set; } = 4;
-
-    /// <summary>Vergrößerung vor der Texterkennung. Höher = erkennt kleine Schrift besser, braucht mehr CPU.</summary>
     public double OcrScale { get; set; } = 1.5;
-
-    /// <summary>Farbe der Balken als #RRGGBB.</summary>
     public string BarColor { get; set; } = "#000000";
-
-    /// <summary>Beim Einschalten kurz alles abdecken, bis der erste Scan fertig ist.</summary>
     public bool CoverScreenUntilFirstScan { get; set; } = true;
 
     // --- Allgemein ---
     public string Hotkey { get; set; } = "Ctrl+Alt+S";
     public bool StartWithWindows { get; set; }
     public bool StartMinimized { get; set; } = true;
+    public bool CheckForUpdates { get; set; } = true;
 
-    /// <summary>Interner Zustand: Benachrichtigungen wurden abgeschaltet und müssen noch zurückgestellt werden.</summary>
     public NotificationRestoreState? PendingNotificationRestore { get; set; }
+
+    public static List<TriggerEntry> DefaultTriggers() => new()
+    {
+        new() { Kind = TriggerKind.App, Match = "outlook", DisplayName = "Outlook" },
+        new() { Kind = TriggerKind.App, Match = "olk", DisplayName = "Outlook (neu)" },
+        new() { Kind = TriggerKind.App, Match = "thunderbird", DisplayName = "Thunderbird" },
+        new() { Kind = TriggerKind.Website, Match = "mail.google.com", DisplayName = "Gmail" },
+        new() { Kind = TriggerKind.Website, Match = "paypal.com", DisplayName = "PayPal", CoverWindow = true },
+    };
+
+    /// <summary>Bringt alte Einstellungsdateien auf den neuen Stand.</summary>
+    public void Migrate()
+    {
+        if (TriggerProcesses is { Count: > 0 } old)
+        {
+            foreach (var p in old)
+            {
+                var name = Activation.ProcessTriggerMatcher.Normalize(p);
+                if (name.Length > 0 && !Triggers.Any(t => t.Kind == TriggerKind.App && t.Match == name))
+                    Triggers.Add(new TriggerEntry { Kind = TriggerKind.App, Match = name, DisplayName = p });
+            }
+        }
+        TriggerProcesses = null;
+        if (ScanIntervalMs > 400) ScanIntervalMs = 150; // alte, langsame Voreinstellung
+    }
 }
 
 public sealed class NotificationRestoreState

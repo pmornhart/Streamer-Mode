@@ -1,139 +1,311 @@
 <Window x:Class="StreamerMode.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Streamer Mode" Width="620" Height="820" MinWidth="520" MinHeight="500"
-        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13" Background="#F7F7F8">
-    <DockPanel>
-        <!-- Kopf mit Status -->
-        <Border DockPanel.Dock="Top" x:Name="StatusBar" Background="#5A5A5A" Padding="18,14">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock x:Name="StatusTitle" Text="Streamer Mode ist inaktiv" Foreground="White" FontSize="20" FontWeight="SemiBold" />
-                    <TextBlock x:Name="StatusReason" Text="" Foreground="#EEE" Margin="0,2,0,0" TextWrapping="Wrap" />
-                </StackPanel>
-                <TextBlock Grid.Column="1" x:Name="HotkeyHint" Foreground="#EEE" VerticalAlignment="Center" />
-            </Grid>
-        </Border>
+        Title="Streamer Mode" Width="1040" Height="720" MinWidth="860" MinHeight="560"
+        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Ink}"
+        Icon="pack://application:,,,/assets/StreamerMode.ico" UseLayoutRounding="True">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="232" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
-        <!-- Fuß mit Knöpfen -->
-        <Border DockPanel.Dock="Bottom" Background="White" BorderBrush="#DDD" BorderThickness="0,1,0,0" Padding="14,10">
-            <DockPanel LastChildFill="False">
-                <TextBlock x:Name="SaveInfo" DockPanel.Dock="Left" VerticalAlignment="Center" Foreground="#2E7D32" />
-                <Button DockPanel.Dock="Right" Content="Schließen (läuft weiter)" Padding="14,5" Margin="8,0,0,0" Click="OnClose" />
-                <Button DockPanel.Dock="Right" Content="Speichern" Padding="18,5" IsDefault="True" Click="OnSave" FontWeight="SemiBold" />
+        <!-- ============ Seitenleiste ============ -->
+        <Border Background="{StaticResource Side}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+            <DockPanel Margin="14,18">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,0,0,26">
+                    <Image Source="pack://application:,,,/assets/icon-512.png" Width="34" Height="34" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <TextBlock Text="Streamer Mode" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Bottom">
+                    <Button x:Name="UpdateButton" Style="{StaticResource Primary}" Content="Update installieren" Margin="0,0,0,10"
+                            Visibility="Collapsed" Click="OnInstallUpdate" />
+                    <TextBlock x:Name="VersionText" Style="{StaticResource Sub}" Margin="8,0" FontSize="12" />
+                </StackPanel>
+
+                <StackPanel>
+                    <RadioButton x:Name="NavStart" Style="{StaticResource Nav}" GroupName="Nav" IsChecked="True" Checked="OnNav" Tag="PageStart">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="26" VerticalAlignment="Center" /><TextBlock Text="Start" /></StackPanel>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource Nav}" GroupName="Nav" Checked="OnNav" Tag="PageTriggers">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE71D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="26" VerticalAlignment="Center" /><TextBlock Text="Apps &amp; Websites" /></StackPanel>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource Nav}" GroupName="Nav" Checked="OnNav" Tag="PageWhat">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="26" VerticalAlignment="Center" /><TextBlock Text="Was schwärzen" /></StackPanel>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource Nav}" GroupName="Nav" Checked="OnNav" Tag="PageObs">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE714;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="26" VerticalAlignment="Center" /><TextBlock Text="OBS" /></StackPanel>
+                    </RadioButton>
+                    <RadioButton Style="{StaticResource Nav}" GroupName="Nav" Checked="OnNav" Tag="PageSettings">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="26" VerticalAlignment="Center" /><TextBlock Text="Einstellungen" /></StackPanel>
+                    </RadioButton>
+                </StackPanel>
             </DockPanel>
         </Border>
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,14">
-            <StackPanel>
-                <GroupBox Header="Modus">
-                    <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,4,0,6">
-                            <RadioButton x:Name="ModeOn" Content="An" GroupName="Mode" Checked="OnModeChecked" />
-                            <RadioButton x:Name="ModeAuto" Content="Automatisch" GroupName="Mode" Checked="OnModeChecked" />
-                            <RadioButton x:Name="ModeOff" Content="Aus" GroupName="Mode" Checked="OnModeChecked" />
-                        </StackPanel>
-                        <TextBlock Style="{StaticResource Hint}" Text="„Automatisch“ schaltet sich ein, sobald einer der Auslöser unten zutrifft – zum Beispiel wenn du dein Mailprogramm öffnest oder OBS live geht. Die Modus-Wahl gilt sofort." />
-                        <TextBlock x:Name="OcrError" Foreground="#C62828" TextWrapping="Wrap" Visibility="Collapsed" />
-                    </StackPanel>
-                </GroupBox>
+        <!-- ============ Inhalt ============ -->
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" x:Name="Scroller">
+            <Grid Margin="36,30,36,30" MaxWidth="820" HorizontalAlignment="Left">
 
-                <GroupBox Header="Was soll geschwärzt werden?">
-                    <StackPanel>
-                        <StackPanel x:Name="CategoryPanel" />
-                        <TextBlock Text="Eigene Begriffe (einer pro Zeile)" FontWeight="SemiBold" Margin="0,10,0,2" />
-                        <TextBlock Style="{StaticResource Hint}" Text="Dein echter Name, deine Adresse, Benutzernamen, Namen von Familienmitgliedern, Firmenname … Groß-/Kleinschreibung ist egal." />
-                        <TextBox x:Name="CustomTerms" AcceptsReturn="True" Height="90" VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap" />
-                    </StackPanel>
-                </GroupBox>
-
-                <GroupBox Header="Auslöser: Programme">
-                    <StackPanel>
-                        <CheckBox x:Name="ProcessEnabled" Content="Automatisch einschalten, wenn eines dieser Programme läuft" />
-                        <TextBlock Style="{StaticResource Hint}" Text="Programmname ohne .exe, einer pro Zeile (z. B. outlook, olk für das neue Outlook, thunderbird, chrome, discord). Den Namen findest du im Task-Manager unter „Details“." />
-                        <TextBox x:Name="Processes" AcceptsReturn="True" Height="110" VerticalScrollBarVisibility="Auto" />
-                    </StackPanel>
-                </GroupBox>
-
-                <GroupBox Header="Auslöser: OBS Studio">
-                    <StackPanel>
-                        <CheckBox x:Name="ObsEnabled" Content="Mit OBS verbinden (obs-websocket)" />
-                        <TextBlock Style="{StaticResource Hint}" Text="In OBS: Werkzeuge → WebSocket-Servereinstellungen → „WebSocket-Server aktivieren“. Port und Passwort von dort hier eintragen." />
-                        <Grid Margin="0,4,0,6">
+                <!-- ===== Start ===== -->
+                <StackPanel x:Name="PageStart">
+                    <Border Style="{StaticResource CardBox}" Padding="28">
+                        <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="80" />
                             </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition />
-                                <RowDefinition />
-                            </Grid.RowDefinitions>
-                            <TextBlock Text="Adresse" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <TextBox x:Name="ObsHost" Grid.Column="1" />
-                            <TextBlock Text="Port" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,8,0" />
-                            <TextBox x:Name="ObsPort" Grid.Column="3" />
-                            <TextBlock Text="Passwort" Grid.Row="1" VerticalAlignment="Center" Margin="0,6,8,0" />
-                            <PasswordBox x:Name="ObsPassword" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,6,0,0" />
+                            <ToggleButton x:Name="PowerButton" Style="{StaticResource Power}" Click="OnPower"
+                                          ToolTip="Streamer Mode sofort an- oder ausschalten" />
+                            <StackPanel Grid.Column="1" Margin="28,0,0,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="StatusTitle" Style="{StaticResource H1}" Text="Streamer Mode ist aus" />
+                                <TextBlock x:Name="StatusReason" Style="{StaticResource Sub}" FontSize="14" Margin="0,6,0,0" />
+                                <WrapPanel x:Name="Chips" Margin="0,14,0,0" />
+                            </StackPanel>
                         </Grid>
-                        <CheckBox x:Name="ObsOnStream" Content="Einschalten, solange OBS streamt" />
-                        <CheckBox x:Name="ObsOnRecord" Content="Einschalten, solange OBS aufnimmt" />
-                        <CheckBox x:Name="ObsWhenRunning" Content="Einschalten, sobald OBS geöffnet ist (auch ohne Stream)" />
-                        <TextBlock x:Name="ObsStatus" Style="{StaticResource Hint}" Margin="0,6,0,0" />
+                    </Border>
+
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Wann soll er an sein?" />
+                            <TextBlock Style="{StaticResource Sub}" Text="„Automatisch“ schaltet sich ein, sobald eine deiner Apps oder Websites offen ist oder OBS live geht." Margin="0,0,0,12" />
+                            <Border Style="{StaticResource SegmentBar}">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="ModeAuto" Style="{StaticResource Segment}" GroupName="Mode" Content="Automatisch" Checked="OnModeChecked" />
+                                    <RadioButton x:Name="ModeOn" Style="{StaticResource Segment}" GroupName="Mode" Content="Immer an" Checked="OnModeChecked" />
+                                    <RadioButton x:Name="ModeOff" Style="{StaticResource Segment}" GroupName="Mode" Content="Aus" Checked="OnModeChecked" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Wo soll geschwärzt werden?" />
+                            <TextBlock Style="{StaticResource Sub}" Text="Wähle, wer die Balken sehen soll." Margin="0,0,0,12" />
+                            <UniformGrid Columns="3">
+                                <RadioButton x:Name="TargetObs" Style="{StaticResource OptionCard}" GroupName="Target" Checked="OnTargetChecked">
+                                    <StackPanel>
+                                        <TextBlock Text="&#xE714;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="22" Margin="0,0,0,10" />
+                                        <TextBlock Text="Nur im Stream" FontWeight="SemiBold" FontSize="15" />
+                                        <TextBlock Style="{StaticResource Sub}" Text="Über OBS. Du siehst alles normal, nur deine Zuschauer sehen Balken." Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="TargetScreen" Style="{StaticResource OptionCard}" GroupName="Target" Checked="OnTargetChecked">
+                                    <StackPanel>
+                                        <TextBlock Text="&#xE7F4;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="22" Margin="0,0,0,10" />
+                                        <TextBlock Text="Ganzer Bildschirm" FontWeight="SemiBold" FontSize="15" />
+                                        <TextBlock Style="{StaticResource Sub}" Text="Für Discord, Zoom, Teams und jede andere App. Du siehst die Balken auch." Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="TargetBoth" Style="{StaticResource OptionCard}" GroupName="Target" Checked="OnTargetChecked">
+                                    <StackPanel>
+                                        <TextBlock Text="&#xE8A9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="22" Margin="0,0,0,10" />
+                                        <TextBlock Text="Beides" FontWeight="SemiBold" FontSize="15" />
+                                        <TextBlock Style="{StaticResource Sub}" Text="In OBS und auf dem Bildschirm gleichzeitig." Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </RadioButton>
+                            </UniformGrid>
+                            <TextBlock x:Name="TargetHint" Style="{StaticResource Sub}" Foreground="{StaticResource Warn}" Margin="0,12,0,0" Visibility="Collapsed" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock x:Name="ErrorText" Foreground="{StaticResource Warn}" TextWrapping="Wrap" Visibility="Collapsed" Margin="4,0,0,10" />
+                </StackPanel>
+
+                <!-- ===== Apps & Websites ===== -->
+                <StackPanel x:Name="PageTriggers" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource H1}" Text="Apps &amp; Websites" />
+                    <TextBlock Style="{StaticResource Sub}" FontSize="14" Margin="0,6,0,18"
+                               Text="Sobald eine davon offen ist, schaltet sich der Streamer Mode ein. Mit „Ganz abdecken“ wird das ganze Fenster geschwärzt, nicht nur einzelne Stellen." />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                        <Button Style="{StaticResource Primary}" Click="OnAddApp">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Margin="0,2,8,0" /><TextBlock Text="App hinzufügen" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource Ghost}" Margin="10,0,0,0" Click="OnAddWebsite">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE774;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Margin="0,2,8,0" /><TextBlock Text="Website hinzufügen" /></StackPanel>
+                        </Button>
                     </StackPanel>
-                </GroupBox>
 
-                <GroupBox Header="Benachrichtigungen">
-                    <StackPanel>
-                        <CheckBox x:Name="SuppressNotifications" Content="Windows-Benachrichtigungen unterdrücken, solange der Streamer Mode aktiv ist" />
-                        <TextBlock Style="{StaticResource Hint}" Text="Schaltet „Nicht stören“ / Fokus-Assistent ein und Popups von Apps aus. Danach wird alles wieder so eingestellt, wie es vorher war." />
-                    </StackPanel>
-                </GroupBox>
+                    <Border Style="{StaticResource CardBox}" Padding="8">
+                        <StackPanel>
+                            <Grid Margin="62,6,12,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="130" />
+                                    <ColumnDefinition Width="40" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="1" Style="{StaticResource Sub}" FontSize="12" Text="Einschalten" />
+                                <TextBlock Grid.Column="2" Style="{StaticResource Sub}" FontSize="12" Text="Ganz abdecken" />
+                            </Grid>
+                            <ItemsControl x:Name="TriggerList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="10" Padding="12,10" Margin="0,2" Background="{StaticResource Bg}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="50" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="130" />
+                                                    <ColumnDefinition Width="40" />
+                                                </Grid.ColumnDefinitions>
+                                                <Image Source="{Binding Icon}" Width="32" Height="32" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Sub}" FontSize="12" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="2" Style="{StaticResource Switch}" IsChecked="{Binding Activates, Mode=TwoWay}" HorizontalAlignment="Left" ToolTip="Streamer Mode einschalten, wenn offen" />
+                                                <CheckBox Grid.Column="3" Style="{StaticResource Switch}" IsChecked="{Binding CoverWindow, Mode=TwoWay}" HorizontalAlignment="Left" ToolTip="Ganzes Fenster schwärzen" />
+                                                <Button Grid.Column="4" Style="{StaticResource IconButton}" Content="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                        ToolTip="Entfernen" Click="OnRemoveTrigger" Tag="{Binding}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock x:Name="TriggerEmpty" Style="{StaticResource Sub}" Margin="12" Text="Noch nichts eingetragen. Füge oben eine App oder Website hinzu." Visibility="Collapsed" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
 
-                <GroupBox Header="Erweitert">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="Tastenkürzel An/Aus" VerticalAlignment="Center" Margin="0,4,12,4" />
-                        <TextBox x:Name="Hotkey" Grid.Column="1" Margin="0,4" ToolTip="z. B. Ctrl+Alt+S, Ctrl+Shift+F12" />
-                        <TextBlock Grid.Row="1" Text="Scan alle (ms)" VerticalAlignment="Center" Margin="0,4,12,4" />
-                        <TextBox x:Name="Interval" Grid.Row="1" Grid.Column="1" Margin="0,4" ToolTip="Kleiner = schneller, braucht mehr CPU. Standard 600." />
-                        <TextBlock Grid.Row="2" Text="Balken stehen lassen (ms)" VerticalAlignment="Center" Margin="0,4,12,4" />
-                        <TextBox x:Name="Hold" Grid.Row="2" Grid.Column="1" Margin="0,4" ToolTip="Wie lange ein Balken nach dem letzten Treffer bleibt. Standard 2500." />
-                        <TextBlock Grid.Row="3" Text="Rand um Balken (px)" VerticalAlignment="Center" Margin="0,4,12,4" />
-                        <TextBox x:Name="PaddingBox" Grid.Row="3" Grid.Column="1" Margin="0,4" />
-                        <TextBlock Grid.Row="4" Text="Genauigkeit" VerticalAlignment="Center" Margin="0,4,12,4" />
-                        <ComboBox x:Name="Accuracy" Grid.Row="4" Grid.Column="1" Margin="0,4">
-                            <ComboBoxItem Content="Normal (wenig CPU)" Tag="1.0" />
-                            <ComboBoxItem Content="Hoch – erkennt kleine Schrift besser (empfohlen)" Tag="1.5" />
-                            <ComboBoxItem Content="Sehr hoch (viel CPU)" Tag="2.0" />
-                        </ComboBox>
-                        <TextBlock Grid.Row="5" Text="Balkenfarbe" VerticalAlignment="Center" Margin="0,4,12,4" />
-                        <TextBox x:Name="BarColor" Grid.Row="5" Grid.Column="1" Margin="0,4" ToolTip="#RRGGBB, z. B. #000000 für Schwarz" />
-                    </Grid>
-                </GroupBox>
+                <!-- ===== Was schwärzen ===== -->
+                <StackPanel x:Name="PageWhat" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource H1}" Text="Was soll geschwärzt werden?" />
+                    <TextBlock Style="{StaticResource Sub}" FontSize="14" Margin="0,6,0,18" Text="Alles ist schon eingeschaltet. Schalte nur aus, was dich stört." />
+                    <Border Style="{StaticResource CardBox}">
+                        <UniformGrid x:Name="CategoryGrid" Columns="2" />
+                    </Border>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Deine eigenen Begriffe" />
+                            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,12"
+                                       Text="Dein echter Name, deine Adresse, Benutzernamen, Namen von Familie oder Firma – einer pro Zeile. Groß- und Kleinschreibung ist egal." />
+                            <TextBox x:Name="CustomTerms" AcceptsReturn="True" MinHeight="110" VerticalScrollBarVisibility="Auto" LostFocus="OnTextChangedCommit" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
 
-                <GroupBox Header="Allgemein">
-                    <StackPanel>
-                        <CheckBox x:Name="CoverUntilScan" Content="Beim Einschalten kurz den ganzen Bildschirm abdecken, bis der erste Scan fertig ist" />
-                        <CheckBox x:Name="Autostart" Content="Mit Windows starten" />
-                        <CheckBox x:Name="StartMinimized" Content="Im Hintergrund starten (nur Symbol in der Taskleiste)" />
-                    </StackPanel>
-                </GroupBox>
+                <!-- ===== OBS ===== -->
+                <StackPanel x:Name="PageObs" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource H1}" Text="OBS Studio" />
+                    <TextBlock Style="{StaticResource Sub}" FontSize="14" Margin="0,6,0,18"
+                               Text="Mit OBS kann Streamer Mode nur im Stream schwärzen – du selbst siehst alles normal. Außerdem schaltet er sich beim Live-Gehen von selbst ein." />
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <CheckBox x:Name="ObsEnabled" Style="{StaticResource Switch}" Content="Mit OBS verbinden" FontWeight="SemiBold" Click="OnObsCommit" />
+                            <Border Style="{StaticResource Chip}" HorizontalAlignment="Left" Margin="0,8,0,4">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse x:Name="ObsDot" Width="8" Height="8" Fill="{StaticResource Muted}" Margin="0,0,8,0" />
+                                    <TextBlock x:Name="ObsStatus" FontSize="13" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Verbindung" />
+                            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,14"
+                                       Text="In OBS: Werkzeuge → WebSocket-Servereinstellungen → „WebSocket-Server aktivieren“. Dort auf „Verbindungsinfo anzeigen“ klicken und Port und Passwort hier eintragen." />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="120" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Sub}" Text="Adresse" Margin="0,0,0,4" />
+                                    <TextBox x:Name="ObsHost" LostFocus="OnObsCommit" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Style="{StaticResource Sub}" Text="Port" Margin="0,0,0,4" />
+                                    <TextBox x:Name="ObsPort" LostFocus="OnObsCommit" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Style="{StaticResource Sub}" Text="Passwort" Margin="0,12,0,4" />
+                            <PasswordBox x:Name="ObsPassword" LostFocus="OnObsCommit" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Automatisch einschalten" />
+                            <CheckBox x:Name="ObsOnStream" Style="{StaticResource Switch}" Content="Wenn OBS streamt" Click="OnObsCommit" />
+                            <CheckBox x:Name="ObsOnRecord" Style="{StaticResource Switch}" Content="Wenn OBS aufnimmt" Click="OnObsCommit" />
+                            <CheckBox x:Name="ObsWhenRunning" Style="{StaticResource Switch}" Content="Sobald OBS geöffnet ist" Click="OnObsCommit" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Durchblitz-Schutz" />
+                            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,12"
+                                       Text="Verzögert in OBS nur das Bildschirm-Bild ein kleines bisschen. Dann ist der Balken schon da, bevor der Text im Stream erscheint – nichts blitzt durch. Tipp: Ton der Desktop-Audio in OBS um denselben Wert verzögern (Erweiterte Audioeigenschaften → Synchronisationsversatz)." />
+                            <Border Style="{StaticResource SegmentBar}">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="Delay0" Style="{StaticResource Segment}" GroupName="Delay" Content="Aus" Tag="0" Checked="OnDelayChecked" />
+                                    <RadioButton x:Name="Delay300" Style="{StaticResource Segment}" GroupName="Delay" Content="0,3 s" Tag="300" Checked="OnDelayChecked" />
+                                    <RadioButton x:Name="Delay600" Style="{StaticResource Segment}" GroupName="Delay" Content="0,6 s (empfohlen)" Tag="600" Checked="OnDelayChecked" />
+                                    <RadioButton x:Name="Delay1000" Style="{StaticResource Segment}" GroupName="Delay" Content="1 s" Tag="1000" Checked="OnDelayChecked" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
 
-                <TextBlock Style="{StaticResource Hint}" Margin="4,0,4,8"
-                           Text="Hinweis: Die Erkennung liest den Bildschirm mit der Windows-Texterkennung. Sie ist gut, aber nicht perfekt – sehr kleine, verzerrte oder ungewöhnliche Schrift kann durchrutschen. Prüfe vor dem ersten Stream mit einer Testaufnahme, ob alles abgedeckt wird. Alles bleibt auf deinem PC; es wird nichts hochgeladen." />
-            </StackPanel>
+                <!-- ===== Einstellungen ===== -->
+                <StackPanel x:Name="PageSettings" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource H1}" Text="Einstellungen" Margin="0,0,0,18" />
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <CheckBox x:Name="SuppressNotifications" Style="{StaticResource Switch}" Click="OnCommit">
+                                <StackPanel>
+                                    <TextBlock Text="Benachrichtigungen stummschalten" FontWeight="SemiBold" />
+                                    <TextBlock Style="{StaticResource Sub}" Text="Solange der Streamer Mode an ist, erscheinen keine Popups. Danach ist alles wie vorher." />
+                                </StackPanel>
+                            </CheckBox>
+                            <Separator Background="{StaticResource Line}" Margin="0,10" />
+                            <CheckBox x:Name="Autostart" Style="{StaticResource Switch}" Content="Mit Windows starten" Click="OnCommit" />
+                            <CheckBox x:Name="StartMinimized" Style="{StaticResource Switch}" Content="Im Hintergrund starten (nur Symbol in der Taskleiste)" Click="OnCommit" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Tastenkürzel zum An- und Ausschalten" />
+                            <TextBlock Style="{StaticResource Sub}" Text="Klicke ins Feld und drücke die gewünschte Tastenkombination." Margin="0,0,0,10" />
+                            <TextBox x:Name="Hotkey" IsReadOnly="True" PreviewKeyDown="OnHotkeyKeyDown" Width="260" HorizontalAlignment="Left" Cursor="Hand" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Erkennung" />
+                            <TextBlock Style="{StaticResource Sub}" Text="Genauigkeit: Höher erkennt auch kleine Schrift, braucht aber mehr Rechenleistung." Margin="0,0,0,10" />
+                            <Border Style="{StaticResource SegmentBar}" Margin="0,0,0,16">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="Acc1" Style="{StaticResource Segment}" GroupName="Acc" Content="Normal" Tag="1.0" Checked="OnAccuracyChecked" />
+                                    <RadioButton x:Name="Acc15" Style="{StaticResource Segment}" GroupName="Acc" Content="Hoch (empfohlen)" Tag="1.5" Checked="OnAccuracyChecked" />
+                                    <RadioButton x:Name="Acc2" Style="{StaticResource Segment}" GroupName="Acc" Content="Sehr hoch" Tag="2.0" Checked="OnAccuracyChecked" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Style="{StaticResource Sub}" Text="Balkenfarbe" Margin="0,0,0,8" />
+                            <StackPanel x:Name="ColorPanel" Orientation="Horizontal" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Updates" />
+                            <CheckBox x:Name="CheckUpdates" Style="{StaticResource Switch}" Content="Beim Start nach neuen Versionen suchen" Click="OnCommit" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button Style="{StaticResource Ghost}" Content="Jetzt nach Updates suchen" Click="OnCheckUpdate" />
+                                <TextBlock x:Name="UpdateStatus" Style="{StaticResource Sub}" VerticalAlignment="Center" Margin="14,0,0,0" MaxWidth="400" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Sub}" Margin="4,4,4,0"
+                               Text="Alles läuft nur auf deinem PC. Bildschirminhalte werden nirgendwohin geschickt. Prüfe vor dem ersten Stream mit einer Testaufnahme, ob alles abgedeckt wird." />
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
-    </DockPanel>
+    </Grid>
 </Window>

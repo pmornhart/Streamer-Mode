@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using StreamerMode.App.Services;
 using StreamerMode.Core.Activation;
@@ -13,7 +14,9 @@ public partial class App : Application
     private RedactionEngine _engine = null!;
     private NotificationSuppressor _notifications = null!;
     private ProcessWatcher? _processes;
-    private ObsTrigger? _obs;
+    private WindowScanner? _windows;
+    private ObsService? _obs;
+    private string _obsKey = "";
     private HotkeyManager? _hotkey;
     private TrayIcon? _tray;
     private MainWindow? _window;
@@ -21,22 +24,24 @@ public partial class App : Application
     public StreamerSettings Settings => _settings;
     public ActivationController Controller => _controller;
     public RedactionEngine Engine => _engine;
-    public string ObsStatus => _settings.ObsEnabled ? (_obs?.Status ?? "nicht verbunden") : "aus";
+    public string ObsStatus => _settings.ObsEnabled ? (_obs?.Status ?? "nicht verbunden") : "Verbindung ausgeschaltet";
+    public bool ObsConnected => _obs?.IsConnected == true;
+    public bool ObsCanMask => _obs?.CanMask == true;
     public string HotkeyError { get; private set; } = "";
+    public UpdateService.Release? AvailableUpdate { get; private set; }
 
-    /// <summary>Wird ausgelöst, wenn sich irgendein angezeigter Zustand ändert.</summary>
     public event Action? StatusChanged;
 
     public static new App Current => (App)Application.Current;
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
         _singleInstance = new Mutex(true, @"Local\StreamerMode.SingleInstance", out bool first);
         if (!first)
         {
-            MessageBox.Show("Streamer Mode läuft schon. Du findest es unten rechts im Infobereich der Taskleiste.",
+            MessageBox.Show("Streamer Mode läuft schon. Du findest das Symbol unten rechts in der Taskleiste.",
                 "Streamer Mode", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
             return;
@@ -48,21 +53,22 @@ public partial class App : Application
             args.Handled = true;
         };
 
-        bool firstRun = !System.IO.File.Exists(System.IO.Path.Combine(SettingsStore.Folder, "settings.json"));
+        bool firstRun = !File.Exists(Path.Combine(SettingsStore.Folder, "settings.json"));
         _settings = SettingsStore.Load();
+        _settings.Migrate();
 
-        // Falls die App beim letzten Mal abgestürzt ist, während Benachrichtigungen aus waren: zurückstellen.
         _notifications = new NotificationSuppressor(_settings);
-        _notifications.Restore();
+        _notifications.Restore(); // falls die App beim letzten Mal abgestürzt ist
 
         _controller = new ActivationController(_settings.Mode);
-        _engine = new RedactionEngine(Dispatcher, _settings);
-        _engine.StatusChanged += RaiseStatus;
+        _engine = new RedactionEngine(Dispatcher, _settings, () => _obs, () => _windows);
+        _engine.StatusChanged += () => Dispatcher.BeginInvoke(RaiseStatus);
         _controller.ActiveChanged += (active, _) => Dispatcher.BeginInvoke(() => OnActiveChanged(active));
 
         _tray = new TrayIcon();
         _tray.ModeChosen += SetMode;
         _tray.OpenRequested += ShowSettings;
+        _tray.UpdateRequested += async () => { ShowSettings(); await CheckForUpdateAsync(interactive: true); };
         _tray.ExitRequested += () => Shutdown();
 
         _hotkey = new HotkeyManager();
@@ -74,40 +80,59 @@ public partial class App : Application
             RaiseStatus();
         };
 
-        ApplySettings(save: firstRun);
+        _windows = new WindowScanner(_controller, _settings);
+        _windows.ForegroundChanged += () => _engine.Wake();
 
+        ApplySettings(save: true);
         Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => _notifications.Restore();
+
+        // Update.cmd startet die App mit --update
+        if (e.Args.Contains("--update"))
+        {
+            ShowSettings();
+            var msg = await CheckForUpdateAsync(interactive: true);
+            if (AvailableUpdate != null) await InstallUpdateAsync(null);
+            else MessageBox.Show(msg, "Streamer Mode", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
 
         bool minimized = e.Args.Contains("--minimized") || (_settings.StartMinimized && !firstRun);
         if (!minimized) ShowSettings();
         RaiseStatus();
-        Log.Write("Gestartet");
+        Log.Write("Gestartet, Version " + UpdateService.Current);
+
+        if (_settings.CheckForUpdates) _ = CheckForUpdateAsync(interactive: false);
     }
 
-    /// <summary>Übernimmt geänderte Einstellungen in alle Teile der App.</summary>
+    /// <summary>Übernimmt geänderte Einstellungen sofort in alle Teile der App.</summary>
     public void ApplySettings(bool save = true)
     {
         if (save) SettingsStore.Save(_settings);
 
         _engine.ApplySettings(_settings);
-
+        _windows?.ApplySettings(_settings);
         _processes ??= new ProcessWatcher(_controller, _settings);
         _processes.ApplySettings(_settings);
 
-        // OBS-Verbindung neu aufbauen (Adresse oder Passwort könnten sich geändert haben)
-        var oldObs = _obs;
-        _obs = null;
-        // Alte Verbindung erst ganz schließen, sonst löscht sie beim Aufräumen die Auslöser der neuen.
-        if (oldObs != null)
+        // OBS nur neu verbinden, wenn sich an der Verbindung etwas geändert hat
+        string key = $"{_settings.ObsEnabled}|{_settings.ObsHost}|{_settings.ObsPort}|{_settings.ObsPasswordProtected}";
+        if (key != _obsKey)
         {
-            try { oldObs.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(3)); }
-            catch (Exception ex) { Log.Write("OBS trennen: " + ex.Message); }
+            _obsKey = key;
+            var old = _obs;
+            _obs = null;
+            if (old != null)
+            {
+                try { old.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(3)); }
+                catch (Exception ex) { Log.Write("OBS trennen: " + ex.Message); }
+            }
+            if (_settings.ObsEnabled)
+            {
+                _obs = new ObsService(_controller, _settings);
+                _obs.StatusChanged += () => Dispatcher.BeginInvoke(RaiseStatus);
+            }
         }
-        if (_settings.ObsEnabled)
-        {
-            _obs = new ObsTrigger(_controller, _settings);
-            _obs.StatusChanged += () => Dispatcher.BeginInvoke(RaiseStatus);
-        }
+        else _ = _obs?.SetupAsync(force: true); // Verzögerung/Farbe in OBS angleichen
 
         HotkeyError = _hotkey?.Register(_settings.Hotkey) ?? "";
 
@@ -134,6 +159,7 @@ public partial class App : Application
 
     private void OnActiveChanged(bool active)
     {
+        if (active == _engine.IsRunning) { RaiseStatus(); return; }
         if (active)
         {
             _engine.Start();
@@ -161,6 +187,27 @@ public partial class App : Application
         _window.Activate();
     }
 
+    /// <returns>Kurzer Text für die Anzeige.</returns>
+    public async Task<string> CheckForUpdateAsync(bool interactive)
+    {
+        try
+        {
+            AvailableUpdate = await UpdateService.CheckAsync();
+            RaiseStatus();
+            return AvailableUpdate == null
+                ? $"Du hast die neueste Version ({UpdateService.Current})."
+                : $"Version {AvailableUpdate.Version} ist da – links unten auf „Update installieren“ klicken.";
+        }
+        catch (Exception ex)
+        {
+            if (!interactive) Log.Write("Update-Prüfung: " + ex.Message);
+            return "Update-Prüfung fehlgeschlagen: " + ex.Message;
+        }
+    }
+
+    public Task InstallUpdateAsync(IProgress<double>? progress) =>
+        AvailableUpdate == null ? Task.CompletedTask : UpdateService.InstallAsync(AvailableUpdate, progress);
+
     protected override void OnExit(ExitEventArgs e)
     {
         try
@@ -168,6 +215,7 @@ public partial class App : Application
             _engine?.Dispose();
             _notifications?.Restore();
             _processes?.Dispose();
+            _windows?.Dispose();
             _obs?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2));
             _hotkey?.Dispose();
             _tray?.Dispose();

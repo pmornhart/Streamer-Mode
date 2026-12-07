@@ -89,7 +89,7 @@ public sealed class OverlayWindow : Window
         _coverAll = cover;
         if (cover)
         {
-            _canvas.Children.Clear();
+            foreach (UIElement c in _canvas.Children) c.Visibility = Visibility.Collapsed;
             _canvas.Background = _brush;
         }
         else
@@ -99,24 +99,24 @@ public sealed class OverlayWindow : Window
     }
 
     /// <param name="regions">Rechtecke in physischen Pixeln relativ zum Monitor.</param>
+    /// <remarks>Die Balken-Elemente werden wiederverwendet und nur verschoben – das bleibt flüssig.</remarks>
     public void SetRegions(IReadOnlyList<PixelRect> regions)
     {
         if (_coverAll) return;
         var dpi = VisualTreeHelper.GetDpi(this);
-        _canvas.Children.Clear();
-        foreach (var r in regions)
+        while (_canvas.Children.Count < regions.Count)
+            _canvas.Children.Add(new Rectangle { Fill = _brush, RadiusX = 2, RadiusY = 2, IsHitTestVisible = false });
+        for (int i = 0; i < _canvas.Children.Count; i++)
         {
-            var rect = new Rectangle
-            {
-                Width = Math.Max(1, r.Width / dpi.DpiScaleX),
-                Height = Math.Max(1, r.Height / dpi.DpiScaleY),
-                Fill = _brush,
-                RadiusX = 2,
-                RadiusY = 2,
-            };
+            var rect = (Rectangle)_canvas.Children[i];
+            if (i >= regions.Count) { rect.Visibility = Visibility.Collapsed; continue; }
+            var r = regions[i];
+            rect.Fill = _brush;
+            rect.Width = Math.Max(1, r.Width / dpi.DpiScaleX);
+            rect.Height = Math.Max(1, r.Height / dpi.DpiScaleY);
             Canvas.SetLeft(rect, r.X / dpi.DpiScaleX);
             Canvas.SetTop(rect, r.Y / dpi.DpiScaleY);
-            _canvas.Children.Add(rect);
+            rect.Visibility = Visibility.Visible;
         }
     }
 }

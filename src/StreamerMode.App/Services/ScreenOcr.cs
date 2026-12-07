@@ -1,25 +1,39 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices.WindowsRuntime;
 using StreamerMode.Core.Detection;
 using Windows.Globalization;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
-using OcrLine = StreamerMode.Core.Detection.OcrLine;
-using OcrWord = StreamerMode.Core.Detection.OcrWord;
 using Drawing = System.Drawing;
 using Imaging = System.Drawing.Imaging;
+using OcrLine = StreamerMode.Core.Detection.OcrLine;
+using OcrWord = StreamerMode.Core.Detection.OcrWord;
 
 namespace StreamerMode.App.Services;
 
 /// <summary>
-/// Macht ein Bildschirmfoto eines Monitors und liest den Text mit der in Windows eingebauten Texterkennung.
-/// Wichtig: CopyFromScreen nutzt BitBlt ohne CAPTUREBLT. Dadurch sind unsere eigenen (geschichteten)
-/// Overlay-Fenster auf dem Foto nicht zu sehen. Die Texterkennung liest also den echten Text darunter,
-/// während OBS (Bildschirmaufnahme über DXGI) die schwarzen Balken sieht.
+/// Liest den Text auf einem Monitor mit der in Windows eingebauten Texterkennung.
+///
+/// Schnell, weil nur gelesen wird, was sich seit dem letzten Mal geändert hat: Der Bildschirm wird in
+/// Streifen geteilt, je Streifen ein Fingerabdruck verglichen, und nur geänderte Streifen gehen in die
+/// Texterkennung. Ein ruhiger Bildschirm kostet so fast nichts, und der Takt kann sehr kurz sein.
+///
+/// CopyFromScreen nutzt BitBlt ohne CAPTUREBLT: Unsere Overlay-Fenster sind auf dem Foto nicht zu sehen,
+/// die Erkennung liest also den echten Text darunter.
 /// </summary>
 public sealed class ScreenOcr
 {
+    private const int BandHeight = 48;
+
     private readonly OcrEngine _engine;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Hash, List<OcrLine> Lines)> _cache = new();
+    private readonly ConcurrentDictionary<string, MonitorState> _state = new();
+
+    private sealed class MonitorState
+    {
+        public readonly ChangeBands Bands = new(BandHeight);
+        public List<OcrLine> Lines = new();
+        public Drawing.Size Size;
+    }
 
     public ScreenOcr()
     {
@@ -31,73 +45,76 @@ public sealed class ScreenOcr
         Log.Write("Texterkennung: " + _engine.RecognizerLanguage.DisplayName);
     }
 
-    public string LanguageName => _engine.RecognizerLanguage.DisplayName;
-
     private static OcrEngine? TryLang(string tag)
     {
         try { return OcrEngine.TryCreateFromLanguage(new Language(tag)); } catch { return null; }
     }
 
-    /// <summary>Liest einen Monitor. Koordinaten der Wörter: physische Pixel relativ zur linken oberen Ecke des Monitors.</summary>
-    public async Task<List<OcrLine>> ReadAsync(string monitorId, Drawing.Rectangle bounds, double scale)
+    /// <summary>Liest einen Monitor. Wörter in physischen Pixeln relativ zur linken oberen Ecke des Monitors.</summary>
+    /// <returns>Alle Zeilen und ob sich etwas geändert hat.</returns>
+    public async Task<(List<OcrLine> Lines, bool Changed)> ReadAsync(string monitorId, Drawing.Rectangle bounds, double scale)
     {
+        var st = _state.GetOrAdd(monitorId, _ => new MonitorState());
+        if (st.Size != bounds.Size) { st.Bands.Reset(); st.Lines = new(); st.Size = bounds.Size; }
+
         using var shot = new Drawing.Bitmap(bounds.Width, bounds.Height, Imaging.PixelFormat.Format32bppArgb);
         using (var g = Drawing.Graphics.FromImage(shot))
             g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, bounds.Size, Drawing.CopyPixelOperation.SourceCopy);
 
-        long hash = QuickHash(shot);
-        if (_cache.TryGetValue(monitorId, out var cached) && cached.Hash == hash)
-            return cached.Lines; // Bild unverändert, Texterkennung sparen
+        var dirty = st.Bands.Update(BandHashes(shot), bounds.Height);
+        if (dirty.Count == 0) return (st.Lines, false);
 
-        uint max = OcrEngine.MaxImageDimension;
-        double s = Math.Max(0.5, scale);
-        int w = (int)(bounds.Width * s), h = (int)(bounds.Height * s);
+        var fresh = new List<OcrLine>();
+        foreach (var (y, h) in dirty)
+            fresh.AddRange(await RecognizeStripAsync(shot, new Drawing.Rectangle(0, y, bounds.Width, h), scale));
 
-        Drawing.Bitmap input = shot;
-        Drawing.Bitmap? scaled = null;
-        if (Math.Abs(s - 1.0) > 0.01)
-        {
-            scaled = new Drawing.Bitmap(w, h, Imaging.PixelFormat.Format32bppArgb);
-            using var g = Drawing.Graphics.FromImage(scaled);
-            g.InterpolationMode = Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
-            g.DrawImage(shot, 0, 0, w, h);
-            input = scaled;
-        }
-
-        try
-        {
-            var lines = new List<OcrLine>();
-            // Zu große Bilder in überlappende Kacheln teilen (Grenze der Windows-Texterkennung).
-            int tileW = (int)Math.Min(w, max), tileH = (int)Math.Min(h, max);
-            int overlap = 200;
-            for (int ty = 0; ty < h; ty += Math.Max(1, tileH - overlap))
-            {
-                for (int tx = 0; tx < w; tx += Math.Max(1, tileW - overlap))
-                {
-                    int cw = Math.Min(tileW, w - tx), ch = Math.Min(tileH, h - ty);
-                    using var sb = ToSoftwareBitmap(input, new Drawing.Rectangle(tx, ty, cw, ch));
-                    var result = await _engine.RecognizeAsync(sb);
-                    foreach (var line in result.Lines)
-                    {
-                        var words = line.Words.Select(wd => new OcrWord(wd.Text, new PixelRect(
-                            (wd.BoundingRect.X + tx) / s, (wd.BoundingRect.Y + ty) / s,
-                            wd.BoundingRect.Width / s, wd.BoundingRect.Height / s))).ToList();
-                        lines.Add(new OcrLine(words));
-                    }
-                    if (tx + cw >= w) break;
-                }
-                if (ty + tileH >= h) break;
-            }
-            _cache[monitorId] = (hash, lines);
-            return lines;
-        }
-        finally
-        {
-            scaled?.Dispose();
-        }
+        st.Lines = ChangeBands.Merge(st.Lines, dirty, fresh);
+        return (st.Lines, true);
     }
 
-    public void ClearCache() => _cache.Clear();
+    public void ClearCache()
+    {
+        foreach (var s in _state.Values) s.Bands.Reset();
+    }
+
+    private async Task<List<OcrLine>> RecognizeStripAsync(Drawing.Bitmap shot, Drawing.Rectangle strip, double scale)
+    {
+        double s = Math.Clamp(scale, 0.5, 3);
+        uint max = OcrEngine.MaxImageDimension;
+        int w = (int)(strip.Width * s), h = (int)(strip.Height * s);
+        if (w > max) { s = (double)max / strip.Width; w = (int)max; h = (int)(strip.Height * s); }
+        // Texterkennung verlangt eine Mindestgröße
+        if (h < 40) { s = Math.Max(s, 40.0 / strip.Height); w = (int)(strip.Width * s); h = (int)(strip.Height * s); }
+
+        using var img = new Drawing.Bitmap(w, h, Imaging.PixelFormat.Format32bppArgb);
+        using (var g = Drawing.Graphics.FromImage(img))
+        {
+            g.InterpolationMode = Math.Abs(s - 1) < 0.01
+                ? Drawing.Drawing2D.InterpolationMode.NearestNeighbor
+                : Drawing.Drawing2D.InterpolationMode.Bilinear;
+            g.PixelOffsetMode = Drawing.Drawing2D.PixelOffsetMode.Half;
+            g.DrawImage(shot, new Drawing.Rectangle(0, 0, w, h), strip, Drawing.GraphicsUnit.Pixel);
+        }
+
+        var lines = new List<OcrLine>();
+        int tileH = (int)Math.Min(h, max), overlap = 160;
+        for (int ty = 0; ty < h; ty += Math.Max(1, tileH - overlap))
+        {
+            int ch = Math.Min(tileH, h - ty);
+            using var sb = ToSoftwareBitmap(img, new Drawing.Rectangle(0, ty, w, ch));
+            var result = await _engine.RecognizeAsync(sb);
+            foreach (var line in result.Lines)
+            {
+                lines.Add(new OcrLine(line.Words.Select(wd => new OcrWord(wd.Text, new PixelRect(
+                    strip.X + wd.BoundingRect.X / s,
+                    strip.Y + (wd.BoundingRect.Y + ty) / s,
+                    wd.BoundingRect.Width / s,
+                    wd.BoundingRect.Height / s))).ToList()));
+            }
+            if (ty + ch >= h) break;
+        }
+        return lines;
+    }
 
     private static SoftwareBitmap ToSoftwareBitmap(Drawing.Bitmap bmp, Drawing.Rectangle area)
     {
@@ -117,26 +134,36 @@ public sealed class ScreenOcr
         }
     }
 
-    /// <summary>Grober Fingerabdruck des Bildes (jedes 8. Pixel), um unveränderte Bildschirme zu überspringen.</summary>
-    private static unsafe long QuickHash(Drawing.Bitmap bmp)
+    /// <summary>Fingerabdruck je Streifen über jedes Pixel (wenige Millisekunden, verpasst keine Änderung).</summary>
+    private static unsafe long[] BandHashes(Drawing.Bitmap bmp)
     {
-        var rect = new Drawing.Rectangle(0, 0, bmp.Width, bmp.Height);
-        var data = bmp.LockBits(rect, Imaging.ImageLockMode.ReadOnly, Imaging.PixelFormat.Format32bppArgb);
+        int bands = (bmp.Height + BandHeight - 1) / BandHeight;
+        var hashes = new long[bands];
+        var data = bmp.LockBits(new Drawing.Rectangle(0, 0, bmp.Width, bmp.Height),
+            Imaging.ImageLockMode.ReadOnly, Imaging.PixelFormat.Format32bppArgb);
         try
         {
-            long hash = 1469598103934665603L;
             byte* basePtr = (byte*)data.Scan0;
-            for (int y = 0; y < bmp.Height; y += 4)
+            for (int b = 0; b < bands; b++)
             {
-                uint* row = (uint*)(basePtr + y * data.Stride);
-                for (int x = (y / 4) % 8; x < bmp.Width; x += 8)
-                    hash = (hash ^ row[x]) * 1099511628211L;
+                long hash = 1469598103934665603L;
+                int y0 = b * BandHeight, y1 = Math.Min(bmp.Height, y0 + BandHeight);
+                for (int y = y0; y < y1; y++)
+                {
+                    ulong* row = (ulong*)(basePtr + y * data.Stride);
+                    int pairs = bmp.Width / 2;
+                    for (int x = 0; x < pairs; x++)
+                        hash = (hash ^ (long)row[x]) * 1099511628211L;
+                    if ((bmp.Width & 1) == 1)
+                        hash = (hash ^ ((uint*)row)[bmp.Width - 1]) * 1099511628211L;
+                }
+                hashes[b] = hash;
             }
-            return hash;
         }
         finally
         {
             bmp.UnlockBits(data);
         }
+        return hashes;
     }
 }

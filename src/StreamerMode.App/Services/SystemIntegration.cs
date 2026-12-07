@@ -93,30 +93,37 @@ public sealed class TrayIcon : IDisposable
 {
     private readonly WinForms.NotifyIcon _icon = new();
     private readonly WinForms.ToolStripMenuItem _off = new("Aus");
-    private readonly WinForms.ToolStripMenuItem _on = new("An");
+    private readonly WinForms.ToolStripMenuItem _on = new("Immer an");
     private readonly WinForms.ToolStripMenuItem _auto = new("Automatisch");
-    private Drawing.Icon? _current;
+    private readonly Drawing.Icon _activeIcon;
+    private readonly Drawing.Icon _idleIcon;
 
     public event Action<Core.Activation.ActivationMode>? ModeChosen;
     public event Action? OpenRequested;
+    public event Action? UpdateRequested;
     public event Action? ExitRequested;
 
     public TrayIcon()
     {
+        using (var s = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/assets/StreamerMode.ico"))!.Stream)
+            _activeIcon = new Drawing.Icon(s, WinForms.SystemInformation.SmallIconSize);
+        _idleIcon = Grayscale(_activeIcon);
+
         var menu = new WinForms.ContextMenuStrip();
-        menu.Items.Add(new WinForms.ToolStripMenuItem("Einstellungen öffnen", null, (_, _) => OpenRequested?.Invoke())
+        menu.Items.Add(new WinForms.ToolStripMenuItem("Streamer Mode öffnen", null, (_, _) => OpenRequested?.Invoke())
             { Font = new Drawing.Font(WinForms.SystemInformation.MenuFont, Drawing.FontStyle.Bold) });
         menu.Items.Add(new WinForms.ToolStripSeparator());
-        _off.Click += (_, _) => ModeChosen?.Invoke(Core.Activation.ActivationMode.Off);
         _on.Click += (_, _) => ModeChosen?.Invoke(Core.Activation.ActivationMode.On);
         _auto.Click += (_, _) => ModeChosen?.Invoke(Core.Activation.ActivationMode.Automatic);
+        _off.Click += (_, _) => ModeChosen?.Invoke(Core.Activation.ActivationMode.Off);
         menu.Items.AddRange(new WinForms.ToolStripItem[] { _on, _auto, _off });
         menu.Items.Add(new WinForms.ToolStripSeparator());
+        menu.Items.Add("Nach Updates suchen", null, (_, _) => UpdateRequested?.Invoke());
         menu.Items.Add("Beenden", null, (_, _) => ExitRequested?.Invoke());
         _icon.ContextMenuStrip = menu;
-        _icon.DoubleClick += (_, _) => OpenRequested?.Invoke();
+        _icon.MouseClick += (_, e) => { if (e.Button == WinForms.MouseButtons.Left) OpenRequested?.Invoke(); };
+        _icon.Icon = _idleIcon;
         _icon.Visible = true;
-        Update(Core.Activation.ActivationMode.Automatic, false, "");
     }
 
     public void Update(Core.Activation.ActivationMode mode, bool active, string reason)
@@ -124,36 +131,38 @@ public sealed class TrayIcon : IDisposable
         _off.Checked = mode == Core.Activation.ActivationMode.Off;
         _on.Checked = mode == Core.Activation.ActivationMode.On;
         _auto.Checked = mode == Core.Activation.ActivationMode.Automatic;
-        var text = "Streamer Mode: " + (active ? "AKTIV" : "inaktiv") + (reason.Length > 0 ? " – " + reason : "");
+        var text = "Streamer Mode: " + (active ? "AN" : "aus") + (reason.Length > 0 ? " – " + reason : "");
         _icon.Text = text.Length > 127 ? text[..127] : text;
-
-        var old = _current;
-        _current = Draw(active);
-        _icon.Icon = _current;
-        if (old != null) { Win32.DestroyIcon(old.Handle); old.Dispose(); }
+        _icon.Icon = active ? _activeIcon : _idleIcon;
     }
 
-    private static Drawing.Icon Draw(bool active)
+    /// <summary>Graue Version des Icons für „aus“.</summary>
+    private static Drawing.Icon Grayscale(Drawing.Icon icon)
     {
-        using var bmp = new Drawing.Bitmap(32, 32);
-        using (var g = Drawing.Graphics.FromImage(bmp))
+        using var src = icon.ToBitmap();
+        using var dst = new Drawing.Bitmap(src.Width, src.Height);
+        using (var g = Drawing.Graphics.FromImage(dst))
         {
-            g.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.TextRenderingHint = Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            using var bg = new Drawing.SolidBrush(active ? Drawing.Color.FromArgb(220, 38, 38) : Drawing.Color.FromArgb(90, 90, 90));
-            g.FillEllipse(bg, 1, 1, 30, 30);
-            using var bar = new Drawing.SolidBrush(Drawing.Color.White);
-            // Stilisierter geschwärzter Text: zwei Balken
-            g.FillRectangle(bar, 8, 10, 16, 4);
-            g.FillRectangle(bar, 8, 18, 11, 4);
+            var m = new Drawing.Imaging.ColorMatrix(new[]
+            {
+                new[] { .3f, .3f, .3f, 0f, 0f }, new[] { .59f, .59f, .59f, 0f, 0f }, new[] { .11f, .11f, .11f, 0f, 0f },
+                new[] { 0f, 0f, 0f, .85f, 0f }, new[] { 0f, 0f, 0f, 0f, 1f },
+            });
+            using var attrs = new Drawing.Imaging.ImageAttributes();
+            attrs.SetColorMatrix(m);
+            g.DrawImage(src, new Drawing.Rectangle(0, 0, src.Width, src.Height), 0, 0, src.Width, src.Height, Drawing.GraphicsUnit.Pixel, attrs);
         }
-        return Drawing.Icon.FromHandle(bmp.GetHicon());
+        var h = dst.GetHicon();
+        var result = (Drawing.Icon)Drawing.Icon.FromHandle(h).Clone();
+        Win32.DestroyIcon(h);
+        return result;
     }
 
     public void Dispose()
     {
         _icon.Visible = false;
         _icon.Dispose();
-        if (_current != null) { Win32.DestroyIcon(_current.Handle); _current.Dispose(); }
+        _activeIcon.Dispose();
+        _idleIcon.Dispose();
     }
 }

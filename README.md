@@ -1,83 +1,107 @@
-# Streamer Mode
+<p align="center">
+  <img src="assets/banner.png" alt="Streamer Mode" width="100%">
+</p>
 
-Schwärzt automatisch Telefonnummern, Adressen, E-Mails, Passwörter, API-Schlüssel, Stream-Keys
-und eigene Begriffe auf dem Bildschirm, sobald der Modus aktiv ist, und unterdrückt solange die
-Windows-Benachrichtigungen.
+<p align="center">
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white" alt="Windows 10 | 11">
+  <img src="https://img.shields.io/badge/Version-1.1.0-E5383B" alt="Version 1.1.0">
+  <img src="https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet&logoColor=white" alt=".NET 8">
+  <img src="https://img.shields.io/badge/OBS-28%2B-302E31?logo=obsstudio&logoColor=white" alt="OBS 28+">
+  <img src="https://img.shields.io/badge/Lizenz-privat-555" alt="Lizenz privat">
+</p>
 
-## Starten
+<p align="center"><b>Ein Klick – und alles Private verschwindet aus deinem Stream.</b><br>
+Telefonnummern, Adressen, E-Mails, Passwörter, Stream-Keys und alles, was du selbst einträgst.</p>
 
-1. `dist/StreamerMode.zip` auf den Windows-PC kopieren und entpacken.
-2. `StreamerMode.exe` doppelklicken. Eine Installation ist nicht nötig.
-   Windows SmartScreen meldet beim ersten Start evtl. „Unbekannter Herausgeber“:
-   „Weitere Informationen“ → „Trotzdem ausführen“.
-3. Das Symbol erscheint unten rechts im Infobereich (grau = inaktiv, rot = aktiv).
+---
 
-Voraussetzung: Windows 10 (1809+) oder Windows 11, Sprachpaket mit Texterkennung
-(bei deutschem oder englischem Windows normalerweise schon dabei).
+## ✨ Was es kann
 
-## Modi
-
-| Modus | Verhalten |
+| | |
 |---|---|
-| **An** | Immer aktiv |
-| **Automatisch** | Aktiv, solange ein Auslöser zutrifft |
-| **Aus** | Nie aktiv |
+| 🙈 **Du siehst alles, die Zuschauer nicht** | Über OBS werden die Balken nur ins Stream-Bild gelegt. Dein Bildschirm bleibt normal. |
+| 🖥️ **Auch für Discord, Zoom & Co.** | Auf Wunsch schwärzt Streamer Mode direkt auf dem Bildschirm – das funktioniert mit jeder App. |
+| ⚡ **Blitzschnell** | Liest nur die Stellen neu, die sich geändert haben, und reagiert sofort beim Fensterwechsel. |
+| 🧩 **Apps mit Icons** | Wähle deine Apps aus einer Liste (Outlook, Thunderbird, Passwortmanager …). Ist eine offen, geht der Modus an. |
+| 🌐 **Websites sperren** | Trag Seiten wie PayPal, Gmail oder dein Online-Banking ein – sie werden automatisch komplett abgedeckt. |
+| 🎥 **Startet mit OBS** | Schaltet sich ein, sobald du live gehst oder aufnimmst. |
+| 🔕 **Keine Popups** | Windows-Benachrichtigungen sind stumm, solange der Modus an ist. Danach ist alles wie vorher. |
+| 🛡️ **Durchblitz-Schutz** | Optional wird das Bildschirm-Bild in OBS minimal verzögert. Dann ist der Balken immer vor dem Text da. |
+| 🔄 **Updates per Klick** | Die App findet neue Versionen selbst. |
 
-Tastenkürzel **Strg+Alt+S** schaltet sofort an/aus (änderbar).
+**Erkennt automatisch:** E-Mail-Adressen · Telefonnummern · IBAN · Kreditkarten · IP-Adressen · Straße und Hausnummer ·
+PLZ und Ort · Passwörter, API-Schlüssel und Tokens · Twitch- und YouTube-Stream-Keys · alles hinter „Passwort:“, „PIN:“,
+„Telefon:“ … · **deine eigenen Begriffe** (Name, Adresse, Familie …).
 
-## Auslöser (Modus „Automatisch“)
+## 🚀 Installation
 
-- **Programme:** Sobald z. B. Outlook (`outlook`, neues Outlook: `olk`), Thunderbird oder ein
-  Passwortmanager läuft. Die Liste ist frei änderbar (Programmname aus dem Task-Manager → „Details“, ohne `.exe`).
-- **OBS:** In OBS unter *Werkzeuge → WebSocket-Servereinstellungen* den Server aktivieren und
-  Port/Passwort in Streamer Mode eintragen. Wahlweise aktiv, solange OBS streamt, aufnimmt oder überhaupt offen ist.
+1. Unter [**Releases**](../../releases/latest) die Datei **`StreamerMode.zip`** herunterladen und entpacken.
+2. **`StreamerMode.exe`** doppelklicken – eine Installation ist nicht nötig.
+   Meldet Windows „Der Computer wurde durch Windows geschützt“: **Weitere Informationen → Trotzdem ausführen**.
+3. Das Symbol erscheint unten rechts in der Taskleiste: **grau = aus, farbig = an**.
 
-## Was erkannt wird
+> Voraussetzung: Windows 10 (ab 1809) oder 11. Die Texterkennung ist bei deutschem oder englischem Windows schon dabei.
 
-E-Mail-Adressen · Telefonnummern (DE/international/US) · IBAN · Kreditkarten (mit Prüfziffer) ·
-IP-Adressen · Straße + Hausnummer · PLZ + Ort · API-Schlüssel und Tokens (OpenAI/Anthropic, GitHub, AWS,
-Google, Slack, Discord, JWT) · **Twitch- und YouTube-Stream-Keys** · lange zufällige Zeichenketten ·
-Werte hinter „Passwort:“, „PIN:“, „Telefon:“, „Adresse:“ … · **eigene Begriffe** (dein Name, deine Adresse …).
+## 🎮 Bedienung
 
-## Wichtig für OBS
+**Start-Seite:** Großer Knopf zum sofortigen An- und Ausschalten. Darunter wählst du
 
-- In OBS **„Bildschirmaufnahme“ (Display Capture)** verwenden. Nur dort landen die Balken im Stream.
-  „Fensteraufnahme“ und „Spielaufnahme“ nehmen das Programmfenster direkt ab, *ohne* das darüberliegende Overlay.
-- Vor dem ersten echten Stream eine **Testaufnahme** machen und prüfen, ob alles abgedeckt wird.
+- **Wann:** *Automatisch* (sobald eine deiner Apps/Websites offen ist oder OBS live geht) · *Immer an* · *Aus*
+- **Wo:** *Nur im Stream* (OBS) · *Ganzer Bildschirm* (Discord, Zoom …) · *Beides*
 
-## Wie es funktioniert
+**Tastenkürzel:** <kbd>Strg</kbd> + <kbd>Alt</kbd> + <kbd>S</kbd> schaltet sofort um (unter *Einstellungen* änderbar).
 
-1. Alle ~0,6 s wird jeder Monitor fotografiert und mit der eingebauten Windows-Texterkennung gelesen
-   (alles lokal, nichts wird hochgeladen; unveränderte Bildschirme werden übersprungen).
-2. Die Texte laufen durch die Erkennungsregeln (`src/StreamerMode.Core/Detection`).
-3. Über die gefundenen Stellen legt ein durchsichtiges, nicht anklickbares Fenster schwarze Balken.
-   Die Balken bleiben 2,5 s stehen, damit nichts flackert.
-4. Benachrichtigungen: Fokus-Assistent/„Nicht stören“ auf „Nur Alarme“ und App-Popups aus. Der vorherige
-   Zustand wird gemerkt und beim Ausschalten (auch nach einem Absturz beim nächsten Start) zurückgestellt.
+### OBS einrichten (für „Nur im Stream“)
 
-Einstellungen: `%AppData%\StreamerMode\settings.json` (das OBS-Passwort wird mit Windows-DPAPI verschlüsselt),
-Protokoll: `%AppData%\StreamerMode\log.txt` (enthält keine erkannten Inhalte).
+1. In OBS: **Werkzeuge → WebSocket-Servereinstellungen → WebSocket-Server aktivieren**.
+2. Auf **Verbindungsinfo anzeigen** klicken, Port und Passwort in Streamer Mode auf der Seite **OBS** eintragen.
+3. In deiner Szene muss eine **Bildschirmaufnahme** sein (keine Fenster- oder Spielaufnahme).
 
-## Grenzen
+Streamer Mode legt in OBS die Szene **„Streamer Mode Masken“** an und hängt sie oben in deine aktive Szene. Ist OBS nicht
+erreichbar, schwärzt die App sicherheitshalber direkt auf dem Bildschirm.
 
-- Texterkennung ist nicht perfekt: sehr kleine, schräge oder stark stilisierte Schrift kann durchrutschen.
-  Bei Bedarf „Genauigkeit: Sehr hoch“ wählen.
-- Zwischen dem Erscheinen eines Textes und dem Balken vergehen bis zu ~1 Sekunde (Scan-Intervall + Erkennung).
-  Für heikle Fenster daher lieber vorher einschalten (Auslöser „Programm läuft“), nicht erst beim Öffnen.
-- Exklusive Vollbild-Spiele überdecken das Overlay.
-- Windows bietet keine offizielle Schnittstelle für „Nicht stören“. Die App nutzt dieselben Schalter wie
-  die Einstellungen-App; je nach Windows-Version greift evtl. nur einer davon.
+> 💡 **Discord ohne Balken auf deinem Bildschirm?** Teile in Discord die **OBS-Virtuelle-Kamera** oder einen
+> **OBS-Vollbildprojektor** statt deines Bildschirms und wähle „Nur im Stream“.
 
-## Entwickeln
+## 🔄 Update
+
+- Die App sucht beim Start nach neuen Versionen. Ist eine da, erscheint links unten **„Update installieren“**.
+- Oder **`Update.cmd`** im App-Ordner doppelklicken, oder im Taskleisten-Menü **Nach Updates suchen**.
+
+Das Repo ist privat: Die App nutzt deine GitHub-Anmeldung (GitHub-CLI `gh` oder Git Credential Manager), du musst nichts eintippen.
+
+## 🔒 Datenschutz
+
+Alles läuft **nur auf deinem PC**. Bildschirminhalte werden nirgendwohin geschickt und nicht gespeichert.
+Einstellungen liegen in `%AppData%\StreamerMode\settings.json` (das OBS-Passwort verschlüsselt mit Windows-DPAPI),
+das Protokoll in `log.txt` enthält keine erkannten Inhalte. Nur für Website-Icons wird einmalig das Icon der jeweiligen Seite geladen.
+
+## ⚠️ Gut zu wissen
+
+- Texterkennung ist sehr gut, aber nicht perfekt. **Mach vor dem ersten Stream eine Testaufnahme.**
+- Neu erscheinender Text wird nach etwa 0,2–0,5 Sekunden abgedeckt. Für heikle Apps den Modus schon vorher einschalten
+  (Auslöser „App läuft“) oder den Durchblitz-Schutz nutzen.
+- Exklusive Vollbild-Spiele liegen über dem Bildschirm-Overlay (in OBS wirken die Masken trotzdem).
+- „Nicht stören“ schaltet Windows ohne offizielle Schnittstelle: Die App nutzt dieselben Schalter wie die Windows-Einstellungen.
+
+## 🛠️ Für Entwickler
 
 ```bash
 dotnet test tests/StreamerMode.Tests
 ```
 
 ```bash
-dotnet publish src/StreamerMode.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o dist/StreamerMode
+dotnet publish src/StreamerMode.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out
 ```
 
-Aufbau: `StreamerMode.Core` (Erkennung, Auslöser-Logik, OBS-Client, plattformunabhängig und getestet) ·
-`StreamerMode.App` (WPF: Overlay, Texterkennung, Benachrichtigungen, Tray, Einstellungsfenster) ·
-`StreamerMode.Tests` (xUnit).
+Ein neues Release entsteht automatisch, wenn ein Tag `v1.2.3` gepusht wird (GitHub Actions baut die `.exe`).
+
+| Ordner | Inhalt |
+|---|---|
+| `src/StreamerMode.Core` | Erkennung, Auslöser-Logik, OBS-Protokoll – plattformunabhängig und getestet |
+| `src/StreamerMode.App` | Windows-App (WPF): Oberfläche, Texterkennung, Overlay, OBS-Masken, Updates |
+| `tests/StreamerMode.Tests` | 78 automatische Tests (Erkennung, OBS-Umrechnung, Websites, Auslöser) |
+
+---
+
+<p align="center"><sub>Verfasst mit Claude 🤖</sub></p>
