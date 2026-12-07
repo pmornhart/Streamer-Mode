@@ -22,6 +22,8 @@
                 <StackPanel DockPanel.Dock="Bottom">
                     <Button x:Name="UpdateButton" Style="{StaticResource Primary}" Content="Update installieren" Margin="0,0,0,10"
                             Visibility="Collapsed" Click="OnInstallUpdate" />
+                    <TextBlock Style="{StaticResource Sub}" Margin="8,0,8,8" FontSize="11.5" TextWrapping="Wrap"
+                               Text="Fenster schließen? Streamer Mode läuft unten rechts in der Taskleiste weiter." />
                     <TextBlock x:Name="VersionText" Style="{StaticResource Sub}" Margin="8,0" FontSize="12" />
                 </StackPanel>
 
@@ -66,6 +68,58 @@
                             </StackPanel>
                         </Grid>
                     </Border>
+
+                    <!-- Dashboard -->
+                    <UniformGrid Columns="4" Margin="0,0,-12,0">
+                        <Border Style="{StaticResource Tile}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource TileLabel}" Text="Heute abgedeckt" />
+                                <TextBlock x:Name="StatTotal" Style="{StaticResource TileValue}" Text="0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tile}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource TileLabel}" Text="Gerade abgedeckt" />
+                                <TextBlock x:Name="StatNow" Style="{StaticResource TileValue}" Text="0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tile}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource TileLabel}" Text="Reaktionszeit" />
+                                <TextBlock x:Name="StatSpeed" Style="{StaticResource TileValue}" Text="–" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tile}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource TileLabel}" Text="Heute aktiv" />
+                                <TextBlock x:Name="StatActive" Style="{StaticResource TileValue}" Text="0 min" />
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource CardBox}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource H2}" Text="Was heute gefunden wurde" />
+                                <StackPanel x:Name="CategoryBars" />
+                                <TextBlock x:Name="CategoryEmpty" Style="{StaticResource Sub}" Text="Noch nichts – sobald der Modus an ist, siehst du hier, was abgedeckt wurde." />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource CardBox}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource H2}" Text="Letzte Ereignisse" />
+                                <StackPanel x:Name="EventList" />
+                                <TextBlock x:Name="EventEmpty" Style="{StaticResource Sub}" Text="Noch keine Ereignisse." />
+                                <TextBlock Style="{StaticResource Sub}" FontSize="11.5" Margin="0,10,0,0"
+                                           Text="Es wird nur die Art gezeigt, nie der Inhalt. Nichts davon wird gespeichert." />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
 
                     <Border Style="{StaticResource CardBox}">
                         <StackPanel>
@@ -276,7 +330,8 @@
                             </CheckBox>
                             <Separator Background="{StaticResource Line}" Margin="0,10" />
                             <CheckBox x:Name="Autostart" Style="{StaticResource Switch}" Content="Mit Windows starten" Click="OnCommit" />
-                            <CheckBox x:Name="StartMinimized" Style="{StaticResource Switch}" Content="Im Hintergrund starten (nur Symbol in der Taskleiste)" Click="OnCommit" />
+                            <CheckBox x:Name="StartMinimized" Style="{StaticResource Switch}" Content="Beim Windows-Start nur als Symbol in der Taskleiste starten" Click="OnCommit" />
+                            <Button Style="{StaticResource Ghost}" Content="Verknüpfung auf dem Desktop anlegen" HorizontalAlignment="Left" Margin="0,10,0,0" Click="OnDesktopShortcut" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CardBox}">

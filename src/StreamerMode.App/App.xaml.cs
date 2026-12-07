@@ -34,6 +34,22 @@ public partial class App : Application
 
     public static new App Current => (App)Application.Current;
 
+    private const string ShowSignalName = @"Local\StreamerMode.Show";
+    private EventWaitHandle? _showSignal;
+
+    /// <summary>Wird die App ein zweites Mal gestartet, zeigt die laufende ihr Fenster.</summary>
+    private void ListenForShowSignal()
+    {
+        _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSignalName);
+        var signal = _showSignal;
+        var thread = new Thread(() =>
+        {
+            try { while (signal.WaitOne()) Dispatcher.BeginInvoke(ShowSettings); }
+            catch { /* beim Beenden */ }
+        }) { IsBackground = true, Name = "Fenster-Signal" };
+        thread.Start();
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -41,11 +57,18 @@ public partial class App : Application
         _singleInstance = new Mutex(true, @"Local\StreamerMode.SingleInstance", out bool first);
         if (!first)
         {
-            MessageBox.Show("Streamer Mode läuft schon. Du findest das Symbol unten rechts in der Taskleiste.",
-                "Streamer Mode", MessageBoxButton.OK, MessageBoxImage.Information);
+            // Läuft schon: das offene Streamer Mode bitten, sein Fenster zu zeigen
+            try
+            {
+                if (EventWaitHandle.TryOpenExisting(ShowSignalName, out var show)) { show.Set(); show.Dispose(); }
+                else MessageBox.Show("Streamer Mode läuft schon. Du findest das Symbol unten rechts in der Taskleiste.",
+                    "Streamer Mode", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch { }
             Shutdown();
             return;
         }
+        ListenForShowSignal();
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -96,7 +119,11 @@ public partial class App : Application
             return;
         }
 
-        bool minimized = e.Args.Contains("--minimized") || (_settings.StartMinimized && !firstRun);
+        Shortcuts.EnsureStartMenu();
+        if (firstRun) Shortcuts.CreateDesktop();
+
+        // Doppelklick öffnet immer das Fenster; nur der Windows-Autostart startet still im Hintergrund.
+        bool minimized = e.Args.Contains("--minimized");
         if (!minimized) ShowSettings();
         RaiseStatus();
         Log.Write("Gestartet, Version " + UpdateService.Current);
@@ -136,7 +163,7 @@ public partial class App : Application
 
         HotkeyError = _hotkey?.Register(_settings.Hotkey) ?? "";
 
-        try { Autostart.Set(_settings.StartWithWindows); }
+        try { Autostart.Set(_settings.StartWithWindows, _settings.StartMinimized); }
         catch (Exception ex) { Log.Write("Autostart: " + ex.Message); }
 
         if (_controller.IsActive)
@@ -160,6 +187,7 @@ public partial class App : Application
     private void OnActiveChanged(bool active)
     {
         if (active == _engine.IsRunning) { RaiseStatus(); return; }
+        _engine.Stats.SetActive(active, _controller.Reason);
         if (active)
         {
             _engine.Start();

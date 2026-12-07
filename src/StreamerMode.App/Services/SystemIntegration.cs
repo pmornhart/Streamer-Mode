@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows.Input;
 using System.Windows.Interop;
 using Microsoft.Win32;
@@ -80,10 +81,10 @@ public static class Autostart
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string Name = "StreamerMode";
 
-    public static void Set(bool enabled)
+    public static void Set(bool enabled, bool minimized = true)
     {
         using var k = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (enabled && Environment.ProcessPath is { } exe) k.SetValue(Name, $"\"{exe}\" --minimized");
+        if (enabled && Environment.ProcessPath is { } exe) k.SetValue(Name, minimized ? $"\"{exe}\" --minimized" : $"\"{exe}\"");
         else k.DeleteValue(Name, throwOnMissingValue: false);
     }
 }
@@ -164,5 +165,43 @@ public sealed class TrayIcon : IDisposable
         _icon.Dispose();
         _activeIcon.Dispose();
         _idleIcon.Dispose();
+    }
+}
+
+/// <summary>Verknüpfungen im Startmenü und auf dem Desktop, damit man die App wie jede andere öffnen kann.</summary>
+public static class Shortcuts
+{
+    private const string LinkName = "Streamer Mode.lnk";
+
+    public static string StartMenuPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), LinkName);
+    public static string DesktopPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), LinkName);
+
+    /// <summary>Legt die Startmenü-Verknüpfung an bzw. biegt sie auf den aktuellen Ort der App um.</summary>
+    public static void EnsureStartMenu() => Create(StartMenuPath, onlyIfChanged: true);
+
+    public static void CreateDesktop() => Create(DesktopPath, onlyIfChanged: false);
+
+    private static void Create(string linkPath, bool onlyIfChanged)
+    {
+        try
+        {
+            if (Environment.ProcessPath is not { } exe) return;
+            var type = Type.GetTypeFromProgID("WScript.Shell");
+            if (type == null) return;
+            dynamic shell = Activator.CreateInstance(type)!;
+            try
+            {
+                dynamic link = shell.CreateShortcut(linkPath);
+                if (onlyIfChanged && File.Exists(linkPath) && string.Equals((string)link.TargetPath, exe, StringComparison.OrdinalIgnoreCase))
+                    return;
+                link.TargetPath = exe;
+                link.WorkingDirectory = Path.GetDirectoryName(exe);
+                link.IconLocation = exe + ",0";
+                link.Description = "Streamer Mode – private Daten im Stream schwärzen";
+                link.Save();
+            }
+            finally { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell); }
+        }
+        catch (Exception ex) { Log.Write("Verknüpfung: " + ex.Message); }
     }
 }

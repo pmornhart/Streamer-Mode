@@ -163,3 +163,18 @@ public class StreamingAppsTests
         Assert.Contains("meld", new StreamerMode.Core.Settings.StreamerSettings().StreamingAppsWhenRunning);
     }
 }
+
+public class FindingCounterTests
+{
+    [Fact]
+    public void Zaehlt_nur_neue_Fundstellen()
+    {
+        var c = new FindingCounter();
+        var mail = (new PixelRect(10, 10, 100, 20), SensitiveCategory.Email);
+        Assert.Single(c.NewOnes("m", new[] { mail }));
+        Assert.Empty(c.NewOnes("m", new[] { mail }));
+        var phone = (new PixelRect(10, 50, 80, 20), SensitiveCategory.Phone);
+        Assert.Equal(SensitiveCategory.Phone, Assert.Single(c.NewOnes("m", new[] { mail, phone })));
+        Assert.Single(c.NewOnes("anderer", new[] { mail }));
+    }
+}

@@ -46,6 +46,23 @@
         <Setter Property="Margin" Value="0,0,0,14" />
     </Style>
 
+    <!-- Kachel im Dashboard -->
+    <Style x:Key="Tile" TargetType="Border" BasedOn="{StaticResource CardBox}">
+        <Setter Property="Padding" Value="18,16" />
+        <Setter Property="Margin" Value="0,0,12,14" />
+    </Style>
+    <Style x:Key="TileValue" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource Ink}" />
+        <Setter Property="Margin" Value="0,6,0,0" />
+    </Style>
+    <Style x:Key="TileLabel" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Foreground" Value="{StaticResource Muted}" />
+    </Style>
+
+
     <!-- Schalter (CheckBox als Kippschalter, Text links, Schalter rechts) -->
     <Style x:Key="Switch" TargetType="CheckBox">
         <Setter Property="Foreground" Value="{StaticResource Ink}" />

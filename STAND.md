@@ -1,6 +1,6 @@
 # Stand
 
-**Version 1.2.0**
+**Version 1.3.0**
 
 ## Fertig
 - Erkennung von E-Mail, Telefon, IBAN, Kreditkarte, IP, Adresse, PLZ/Ort, Schlüsseln/Tokens, Stream-Keys, beschrifteten Werten, eigenen Begriffen
@@ -12,9 +12,11 @@
 - „Ganz abdecken“ je App/Website
 - Benachrichtigungen stumm (Fokus-Assistent + Registry, mit Wiederherstellung)
 - Neues dunkles Design mit Seitenleiste, Änderungen gelten sofort
+- Dashboard auf der Startseite: heute abgedeckt, gerade abgedeckt, Reaktionszeit, aktive Zeit, Funde nach Art, letzte Ereignisse (nur Arten, nichts gespeichert)
+- Öffnen: Doppelklick zeigt immer das Fenster, zweiter Start holt das laufende Fenster nach vorn, Verknüpfung im Startmenü (immer) und auf dem Desktop (erster Start oder per Knopf)
 - App-Icon, Banner, README
 - Update-Funktion (GitHub-Releases, privat über gh/GCM-Token), Update.cmd
-- GitHub Actions: Tests bei Push, Release-Build bei Tag v*
+- GitHub Actions: Tests bei Push; „Download bauen“ legt bei jedem Push auf main die App als Artifact ab; Release-Build bei Tag v* (Tag-Push aus der Cloud-Sitzung ist gesperrt)
 
 ## Offen / zu prüfen
 - Auf echtem Windows noch nicht getestet (gebaut in der Cloud unter Linux). Erste Rückmeldung von Philip abwarten.

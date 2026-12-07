@@ -48,6 +48,9 @@ public sealed class RedactionEngine : IDisposable
 
     public event Action? StatusChanged;
 
+    /// <summary>Zahlen fürs Dashboard.</summary>
+    public DashboardStats Stats { get; } = new();
+
     public void ApplySettings(StreamerSettings settings)
     {
         _settings = settings;
@@ -111,6 +114,7 @@ public sealed class RedactionEngine : IDisposable
             SyncOverlays(false);
         });
         _obs()?.ClearMasks();
+        Stats.CurrentBars = 0;
         Output = "";
         StatusChanged?.Invoke();
         Log.Write("Schwärzung beendet");
@@ -121,6 +125,7 @@ public sealed class RedactionEngine : IDisposable
         bool first = true;
         var lastFull = DateTime.UtcNow;
         var found = new Dictionary<string, List<PixelRect>>();
+        var counter = new FindingCounter();
 
         while (!ct.IsCancellationRequested)
         {
@@ -137,9 +142,16 @@ public sealed class RedactionEngine : IDisposable
                 foreach (var screen in screens)
                 {
                     if (ct.IsCancellationRequested) break;
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
                     var (lines, changed) = await _ocr!.ReadAsync(screen.DeviceName, screen.Bounds, _settings.OcrScale);
                     if (changed || !found.ContainsKey(screen.DeviceName))
-                        found[screen.DeviceName] = _mapper.FindRegions(lines).Select(r => r.Inflate(_settings.PaddingPx)).ToList();
+                    {
+                        var matches = _mapper.FindMatches(lines);
+                        found[screen.DeviceName] = RedactionMapper.MergeOverlapping(matches.Select(m => m.Rect).ToList())
+                            .Select(r => r.Inflate(_settings.PaddingPx)).ToList();
+                        Stats.AddFindings(counter.NewOnes(screen.DeviceName, matches));
+                    }
+                    if (changed) Stats.AddScanTime(watch.Elapsed.TotalMilliseconds);
 
                     var tracker = trackers.GetOrAdd(screen.DeviceName, _ => new RegionTracker(TimeSpan.FromMilliseconds(_settings.HoldMs)));
                     var regions = tracker.Update(found[screen.DeviceName], DateTime.UtcNow).ToList();
@@ -156,6 +168,7 @@ public sealed class RedactionEngine : IDisposable
                 }
 
                 if (ct.IsCancellationRequested) break;
+                Stats.CurrentBars = perId.Values.Sum(r => r.Count);
                 Publish(perMonitor, perId, first, ct);
                 first = false;
             }

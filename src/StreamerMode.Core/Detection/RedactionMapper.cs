@@ -11,9 +11,13 @@ public sealed class RedactionMapper
 
     public RedactionMapper(SensitiveTextDetector detector) => _detector = detector;
 
-    public List<PixelRect> FindRegions(IEnumerable<OcrLine> lines)
+    public List<PixelRect> FindRegions(IEnumerable<OcrLine> lines) =>
+        MergeOverlapping(FindMatches(lines).Select(m => m.Rect).ToList());
+
+    /// <summary>Jede Fundstelle einzeln mit ihrer Art (für die Statistik im Dashboard).</summary>
+    public List<(PixelRect Rect, SensitiveCategory Category)> FindMatches(IEnumerable<OcrLine> lines)
     {
-        var result = new List<PixelRect>();
+        var result = new List<(PixelRect, SensitiveCategory)>();
         foreach (var line in lines)
         {
             if (line.Words.Count == 0) continue;
@@ -29,10 +33,10 @@ public sealed class RedactionMapper
                     var part = SubRect(line.Words[i].Bounds, we - ws, s - ws, e - ws);
                     rect = rect is null ? part : PixelRect.Union(rect.Value, part);
                 }
-                if (rect is not null) result.Add(rect.Value);
+                if (rect is not null) result.Add((rect.Value, match.Category));
             }
         }
-        return MergeOverlapping(result);
+        return result;
     }
 
     /// <summary>Verbindet die Wörter einer Zeile mit Leerzeichen und merkt sich, wo jedes Wort steht.</summary>

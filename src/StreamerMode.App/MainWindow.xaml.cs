@@ -24,6 +24,8 @@ public partial class MainWindow : Window
     private readonly Dictionary<SensitiveCategory, CheckBox> _categories = new();
     private readonly System.Collections.ObjectModel.ObservableCollection<TriggerRow> _rows = new();
     private bool _loading;
+    private readonly System.Windows.Threading.DispatcherTimer _dashTimer;
+    private string _lastEventsKey = "";
     private readonly List<CheckBox> _streamingApps = new();
 
     private static App AppRef => App.Current;
@@ -65,6 +67,11 @@ public partial class MainWindow : Window
         LoadFromSettings();
         AppRef.StatusChanged += OnStatusChanged;
         OnStatusChanged();
+
+        // Dashboard zweimal pro Sekunde auffrischen, solange das Fenster offen ist
+        _dashTimer = new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(500),
+            System.Windows.Threading.DispatcherPriority.Background, (_, _) => { if (IsVisible) RefreshDashboard(); }, Dispatcher);
+        RefreshDashboard();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -323,6 +330,79 @@ public partial class MainWindow : Window
             if (UpdateButton.IsEnabled) UpdateButton.Content = $"Update auf {upd.Version} installieren";
         }
         else UpdateButton.Visibility = Visibility.Collapsed;
+    }
+
+    // ---------------- Dashboard ----------------
+
+    private void RefreshDashboard()
+    {
+        var engine = AppRef.Engine;
+        var (total, byCat, avgMs, activeToday, events) = engine.Stats.Snapshot();
+
+        StatTotal.Text = total.ToString(CultureInfo.CurrentCulture);
+        StatNow.Text = engine.IsRunning ? engine.Stats.CurrentBars.ToString(CultureInfo.CurrentCulture) : "–";
+        StatSpeed.Text = avgMs is { } ms ? $"{ms:0} ms" : "–";
+        StatActive.Text = activeToday.TotalHours >= 1
+            ? $"{(int)activeToday.TotalHours} h {activeToday.Minutes} min"
+            : $"{activeToday.Minutes} min";
+
+        CategoryBars.Children.Clear();
+        int max = byCat.Count > 0 ? byCat.Max(b => b.Count) : 1;
+        foreach (var (cat, count) in byCat.Take(6))
+        {
+            var row = new Grid { Margin = new Thickness(0, 4, 0, 6) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var label = new TextBlock { Text = cat.DisplayName(), FontSize = 13 };
+            var num = new TextBlock { Text = count.ToString(CultureInfo.CurrentCulture), FontSize = 13, Foreground = (Brush)FindResource("Muted") };
+            Grid.SetColumn(num, 1);
+            row.Children.Add(label);
+            row.Children.Add(num);
+            var track = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = (Brush)FindResource("Card2"), Margin = new Thickness(0, 0, 0, 4) };
+            var bar = new Border
+            {
+                Height = 6, CornerRadius = new CornerRadius(3), Background = (Brush)FindResource("Accent"),
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
+            track.Child = bar;
+            track.SizeChanged += (_, _) => bar.Width = Math.Max(6, track.ActualWidth * count / max);
+            var stack = new StackPanel();
+            stack.Children.Add(row);
+            stack.Children.Add(track);
+            CategoryBars.Children.Add(stack);
+        }
+        CategoryEmpty.Visibility = byCat.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        string key = string.Join("|", events.Select(e => e.Time.Ticks + e.Text));
+        if (key != _lastEventsKey)
+        {
+            _lastEventsKey = key;
+            EventList.Children.Clear();
+            foreach (var ev in events.Take(7))
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+                var dot = new Ellipse
+                {
+                    Width = 8, Height = 8, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+                    Fill = (Brush)FindResource(ev.Icon switch { "on" => "Ok", "off" => "Muted", _ => "Accent" }),
+                };
+                var time = new TextBlock { Text = ev.Time.ToString("HH:mm", CultureInfo.CurrentCulture), FontSize = 12.5, Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(10, 0, 0, 0) };
+                DockPanel.SetDock(dot, Dock.Left);
+                DockPanel.SetDock(time, Dock.Right);
+                row.Children.Add(dot);
+                row.Children.Add(time);
+                row.Children.Add(new TextBlock { Text = ev.Text, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis });
+                EventList.Children.Add(row);
+            }
+            EventEmpty.Visibility = events.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private void OnDesktopShortcut(object sender, RoutedEventArgs e)
+    {
+        Shortcuts.CreateDesktop();
+        MessageBox.Show(this, "Die Verknüpfung „Streamer Mode“ liegt jetzt auf deinem Desktop.", "Streamer Mode",
+            MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void AddChip(string text, string colorKey)
