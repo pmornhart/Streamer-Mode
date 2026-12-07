@@ -1,12 +1,16 @@
 name: Release
 
-# Baut die Windows-App und hängt sie an das Release. Startet bei einem Tag „v1.2.3“
-# oder wenn auf GitHub ein Release veröffentlicht wird. Die App sucht dort nach Updates.
+# Baut die Windows-App und veröffentlicht sie als Release. Die App sucht dort nach Updates.
+# Startet automatisch, sobald auf main eine neue Version (<Version> in StreamerMode.App.csproj)
+# ankommt, für die es noch kein Release gibt. Außerdem bei einem Tag „v1.2.3“, beim
+# Veröffentlichen eines Releases auf GitHub und von Hand (Actions → Release → Run workflow).
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   release:
     types: [published]
+  workflow_dispatch:
 
 concurrency:
   group: release-${{ github.ref_name }}
@@ -20,17 +24,46 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Version bestimmen
+        id: v
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          } else {
+            [xml]$proj = Get-Content src/StreamerMode.App/StreamerMode.App.csproj
+            $ver = ($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)
+            $tag = "v$ver"
+          }
+          $exists = $false
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            $assets = gh release view $tag --json assets --jq '.assets[].name'
+            $exists = ($assets -contains "StreamerMode.exe")
+          }
+          $global:LASTEXITCODE = 0
+          # Auf main nur bauen, wenn es diese Version noch nicht fertig gibt
+          $skip = ("${{ github.event_name }}" -eq "push" -and "${{ github.ref_type }}" -eq "branch" -and $exists)
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "skip=$($skip.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          Write-Host "Version $tag, schon veröffentlicht: $exists, überspringen: $skip"
+
       - uses: actions/setup-dotnet@v4
+        if: steps.v.outputs.skip != 'true'
         with:
           dotnet-version: "8.0.x"
 
       - name: Tests
+        if: steps.v.outputs.skip != 'true'
         run: dotnet test tests/StreamerMode.Tests -c Release
 
       - name: App bauen
+        if: steps.v.outputs.skip != 'true'
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}".TrimStart("v")
+          $version = "${{ steps.v.outputs.tag }}".TrimStart("v")
           dotnet publish src/StreamerMode.App -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none `
@@ -42,14 +75,16 @@ jobs:
           Compress-Archive -Path pkg/StreamerMode -DestinationPath StreamerMode.zip
 
       - name: Release veröffentlichen
+        if: steps.v.outputs.skip != 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "${{ github.ref_name }}"
+          $tag = "${{ steps.v.outputs.tag }}"
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag out/StreamerMode.exe StreamerMode.zip --clobber
           } else {
-            gh release create $tag out/StreamerMode.exe StreamerMode.zip --title "Streamer Mode $tag" --generate-notes
+            $notes = "Streamer Mode $tag für Windows 10/11. StreamerMode.zip herunterladen, entpacken, StreamerMode.exe starten.`n`nVerfasst mit Claude 🤖"
+            gh release create $tag out/StreamerMode.exe StreamerMode.zip --target "${{ github.sha }}" --title "Streamer Mode $tag" --notes $notes
           }
