@@ -8,6 +8,7 @@
 - Wo schwärzen: nur OBS (Masken-Szene), ganzer Bildschirm (Overlay) oder beides; ohne OBS automatisch Bildschirm
 - Durchblitz-Schutz: optionaler Render-Delay-Filter auf der Bildschirmaufnahme in OBS
 - Auslöser: Apps (Liste mit Icons aus Startmenü + laufenden Programmen), Websites (Adressleiste per UI Automation oder Fenstertitel), OBS Stream/Aufnahme/geöffnet
+- Andere Streaming-Programme (Meld Studio, Streamlabs, XSplit, Twitch Studio, PRISM, vMix): offen = Modus an, Schwärzen auf dem Bildschirm; Seite „OBS“ heißt jetzt „Streaming“
 - „Ganz abdecken“ je App/Website
 - Benachrichtigungen stumm (Fokus-Assistent + Registry, mit Wiederherstellung)
 - Neues dunkles Design mit Seitenleiste, Änderungen gelten sofort
@@ -18,4 +19,5 @@
 ## Offen / zu prüfen
 - Auf echtem Windows noch nicht getestet (gebaut in der Cloud unter Linux). Erste Rückmeldung von Philip abwarten.
 - OBS-Masken mit echtem OBS testen (Zuordnung Bildschirmaufnahme ↔ Monitor erfolgt über die Größe)
+- Prozessnamen von Meld Studio & Co. auf echtem Windows prüfen (geraten: MeldStudio.exe usw.)
 - Screenshot der App fürs README nachreichen

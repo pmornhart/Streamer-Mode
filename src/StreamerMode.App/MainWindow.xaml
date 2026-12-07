@@ -36,7 +36,7 @@
                         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE72E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="26" VerticalAlignment="Center" /><TextBlock Text="Was schwärzen" /></StackPanel>
                     </RadioButton>
                     <RadioButton Style="{StaticResource Nav}" GroupName="Nav" Checked="OnNav" Tag="PageObs">
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE714;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="26" VerticalAlignment="Center" /><TextBlock Text="OBS" /></StackPanel>
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE714;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="26" VerticalAlignment="Center" /><TextBlock Text="Streaming" /></StackPanel>
                     </RadioButton>
                     <RadioButton Style="{StaticResource Nav}" GroupName="Nav" Checked="OnNav" Tag="PageSettings">
                         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="26" VerticalAlignment="Center" /><TextBlock Text="Einstellungen" /></StackPanel>
@@ -70,7 +70,7 @@
                     <Border Style="{StaticResource CardBox}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource H2}" Text="Wann soll er an sein?" />
-                            <TextBlock Style="{StaticResource Sub}" Text="„Automatisch“ schaltet sich ein, sobald eine deiner Apps oder Websites offen ist oder OBS live geht." Margin="0,0,0,12" />
+                            <TextBlock Style="{StaticResource Sub}" Text="„Automatisch“ schaltet sich ein, sobald eine deiner Apps oder Websites offen ist oder du mit OBS, Meld Studio &amp; Co. streamst." Margin="0,0,0,12" />
                             <Border Style="{StaticResource SegmentBar}">
                                 <StackPanel Orientation="Horizontal">
                                     <RadioButton x:Name="ModeAuto" Style="{StaticResource Segment}" GroupName="Mode" Content="Automatisch" Checked="OnModeChecked" />
@@ -191,9 +191,18 @@
 
                 <!-- ===== OBS ===== -->
                 <StackPanel x:Name="PageObs" Visibility="Collapsed">
-                    <TextBlock Style="{StaticResource H1}" Text="OBS Studio" />
+                    <TextBlock Style="{StaticResource H1}" Text="Streaming" />
                     <TextBlock Style="{StaticResource Sub}" FontSize="14" Margin="0,6,0,18"
-                               Text="Mit OBS kann Streamer Mode nur im Stream schwärzen – du selbst siehst alles normal. Außerdem schaltet er sich beim Live-Gehen von selbst ein." />
+                               Text="Streamer Mode schaltet sich von selbst ein, wenn du mit OBS, Meld Studio, Streamlabs oder einem anderen Programm streamst." />
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Andere Streaming-Programme" />
+                            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,10"
+                                       Text="Ist eines davon geöffnet, geht der Modus an. Geschwärzt wird dabei auf dem Bildschirm – das sieht jedes Programm. „Nur im Stream“ (du siehst alles normal) geht nur mit OBS." />
+                            <StackPanel x:Name="StreamingAppPanel" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource H2}" Text="OBS Studio" Margin="0,8,0,10" />
                     <Border Style="{StaticResource CardBox}">
                         <StackPanel>
                             <CheckBox x:Name="ObsEnabled" Style="{StaticResource Switch}" Content="Mit OBS verbinden" FontWeight="SemiBold" Click="OnObsCommit" />

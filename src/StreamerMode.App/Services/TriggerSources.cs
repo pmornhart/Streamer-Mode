@@ -46,6 +46,8 @@ public sealed class ProcessWatcher : IDisposable
             }
             if (_settings.ObsActivateWhenRunning)
                 foreach (var n in ObsProcesses.Where(running.Contains)) wanted[n] = "OBS";
+            foreach (var app in StreamingApps.Running(_settings.StreamingAppsWhenRunning, running))
+                wanted["stream:" + app.Id] = app.Name;
 
             foreach (var gone in _active.Keys.Except(wanted.Keys)) _controller.SetTrigger("process:" + gone, "", false);
             foreach (var (n, label) in wanted.Where(w => !_active.ContainsKey(w.Key)))

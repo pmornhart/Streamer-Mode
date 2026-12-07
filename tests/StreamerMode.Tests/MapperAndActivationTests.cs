@@ -137,3 +137,29 @@ public class ObsTests
         Assert.True(c.IsRecording);
     }
 }
+
+public class StreamingAppsTests
+{
+    [Fact]
+    public void Meld_Studio_wird_erkannt()
+    {
+        var running = new HashSet<string> { "explorer", "meldstudio" };
+        var hits = StreamerMode.Core.Activation.StreamingApps.Running(new[] { "meld", "streamlabs" }, running);
+        Assert.Single(hits);
+        Assert.Equal("Meld Studio", hits[0].Name);
+    }
+
+    [Fact]
+    public void Ausgeschaltete_Programme_zaehlen_nicht()
+    {
+        var running = new HashSet<string> { "meldstudio", "streamlabs obs" };
+        var hits = StreamerMode.Core.Activation.StreamingApps.Running(new[] { "streamlabs" }, running);
+        Assert.Equal("streamlabs", Assert.Single(hits).Id);
+    }
+
+    [Fact]
+    public void Standard_enthaelt_Meld()
+    {
+        Assert.Contains("meld", new StreamerMode.Core.Settings.StreamerSettings().StreamingAppsWhenRunning);
+    }
+}

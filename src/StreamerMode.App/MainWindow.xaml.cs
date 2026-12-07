@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<SensitiveCategory, CheckBox> _categories = new();
     private readonly System.Collections.ObjectModel.ObservableCollection<TriggerRow> _rows = new();
     private bool _loading;
+    private readonly List<CheckBox> _streamingApps = new();
 
     private static App AppRef => App.Current;
     private static StreamerSettings S => App.Current.Settings;
@@ -53,6 +54,14 @@ public partial class MainWindow : Window
             ColorPanel.Children.Add(b);
         }
 
+        foreach (var app in StreamingApps.All)
+        {
+            var cb = new CheckBox { Style = (Style)FindResource("Switch"), Content = app.Name, Tag = app.Id, Margin = new Thickness(0, 4, 0, 4) };
+            cb.Click += OnStreamingAppCommit;
+            _streamingApps.Add(cb);
+            StreamingAppPanel.Children.Add(cb);
+        }
+
         LoadFromSettings();
         AppRef.StatusChanged += OnStatusChanged;
         OnStatusChanged();
@@ -78,6 +87,7 @@ public partial class MainWindow : Window
         ObsOnStream.IsChecked = S.ObsActivateOnStream;
         ObsOnRecord.IsChecked = S.ObsActivateOnRecord;
         ObsWhenRunning.IsChecked = S.ObsActivateWhenRunning;
+        foreach (var cb in _streamingApps) cb.IsChecked = S.StreamingAppsWhenRunning.Contains((string)cb.Tag);
         (S.ObsSafetyDelayMs switch { <= 0 => Delay0, <= 300 => Delay300, <= 600 => Delay600, _ => Delay1000 }).IsChecked = true;
         SuppressNotifications.IsChecked = S.SuppressNotifications;
         Autostart.IsChecked = S.StartWithWindows;
@@ -133,6 +143,13 @@ public partial class MainWindow : Window
         S.ObsActivateOnStream = ObsOnStream.IsChecked == true;
         S.ObsActivateOnRecord = ObsOnRecord.IsChecked == true;
         S.ObsActivateWhenRunning = ObsWhenRunning.IsChecked == true;
+        Commit();
+    }
+
+    private void OnStreamingAppCommit(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        S.StreamingAppsWhenRunning = _streamingApps.Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToList();
         Commit();
     }
 

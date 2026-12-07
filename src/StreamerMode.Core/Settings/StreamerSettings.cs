@@ -64,6 +64,10 @@ public sealed class StreamerSettings
     /// </summary>
     public int ObsSafetyDelayMs { get; set; }
 
+    // --- Andere Streaming-Programme (Meld Studio, Streamlabs …) ---
+    /// <summary>IDs aus <see cref="Activation.StreamingApps"/>: läuft eines davon, geht der Modus an.</summary>
+    public List<string> StreamingAppsWhenRunning { get; set; } = Activation.StreamingApps.DefaultIds();
+
     // --- Benachrichtigungen ---
     public bool SuppressNotifications { get; set; } = true;
 

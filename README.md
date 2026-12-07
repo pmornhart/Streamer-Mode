@@ -24,7 +24,7 @@ Telefonnummern, Adressen, E-Mails, Passwörter, Stream-Keys und alles, was du se
 | ⚡ **Blitzschnell** | Liest nur die Stellen neu, die sich geändert haben, und reagiert sofort beim Fensterwechsel. |
 | 🧩 **Apps mit Icons** | Wähle deine Apps aus einer Liste (Outlook, Thunderbird, Passwortmanager …). Ist eine offen, geht der Modus an. |
 | 🌐 **Websites sperren** | Trag Seiten wie PayPal, Gmail oder dein Online-Banking ein – sie werden automatisch komplett abgedeckt. |
-| 🎥 **Startet mit OBS** | Schaltet sich ein, sobald du live gehst oder aufnimmst. |
+| 🎥 **Startet mit OBS, Meld & Co.** | Schaltet sich ein, sobald du mit OBS live gehst – oder sobald Meld Studio, Streamlabs, XSplit, Twitch Studio, PRISM oder vMix offen ist. |
 | 🔕 **Keine Popups** | Windows-Benachrichtigungen sind stumm, solange der Modus an ist. Danach ist alles wie vorher. |
 | 🛡️ **Durchblitz-Schutz** | Optional wird das Bildschirm-Bild in OBS minimal verzögert. Dann ist der Balken immer vor dem Text da. |
 | 🔄 **Updates per Klick** | Die App findet neue Versionen selbst. |
@@ -50,6 +50,12 @@ PLZ und Ort · Passwörter, API-Schlüssel und Tokens · Twitch- und YouTube-Str
 - **Wo:** *Nur im Stream* (OBS) · *Ganzer Bildschirm* (Discord, Zoom …) · *Beides*
 
 **Tastenkürzel:** <kbd>Strg</kbd> + <kbd>Alt</kbd> + <kbd>S</kbd> schaltet sofort um (unter *Einstellungen* änderbar).
+
+### Meld Studio, Streamlabs & Co.
+
+Auf der Seite **Streaming** schaltest du pro Programm ein, ob Streamer Mode beim Öffnen angeht (Meld Studio, Streamlabs,
+XSplit, Twitch Studio, PRISM Live Studio, vMix). Geschwärzt wird dann auf dem Bildschirm – das sieht jedes Programm.
+„Nur im Stream“ geht nur mit OBS. Fehlt dein Programm, füge es unter **Apps & Websites** hinzu.
 
 ### OBS einrichten (für „Nur im Stream“)
 
@@ -100,7 +106,7 @@ Ein neues Release entsteht automatisch, wenn ein Tag `v1.2.3` gepusht wird (GitH
 |---|---|
 | `src/StreamerMode.Core` | Erkennung, Auslöser-Logik, OBS-Protokoll – plattformunabhängig und getestet |
 | `src/StreamerMode.App` | Windows-App (WPF): Oberfläche, Texterkennung, Overlay, OBS-Masken, Updates |
-| `tests/StreamerMode.Tests` | 78 automatische Tests (Erkennung, OBS-Umrechnung, Websites, Auslöser) |
+| `tests/StreamerMode.Tests` | 81 automatische Tests (Erkennung, OBS-Umrechnung, Websites, Auslöser) |
 
 ---
 
