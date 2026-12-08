@@ -294,6 +294,48 @@ public partial class MainWindow : Window
         Scroller.ScrollToTop();
     }
 
+    // ---------------- Fotos (für README und Vorschau) ----------------
+
+    /// <summary>Zeigt jede Seite einmal und speichert sie als PNG (2-fache Auflösung). Wird mit --screenshots gestartet.</summary>
+    public async Task SaveScreenshotsAsync(string folder)
+    {
+        System.IO.Directory.CreateDirectory(folder);
+        ErrorText.Visibility = Visibility.Collapsed;
+        var root = (FrameworkElement)Content;
+        if (root is Panel panel) panel.Background = (Brush)FindResource("Bg");
+
+        var navs = new List<RadioButton>();
+        void Walk(DependencyObject d)
+        {
+            foreach (var child in LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>())
+            {
+                if (child is RadioButton { GroupName: "Nav" } rb) navs.Add(rb);
+                Walk(child);
+            }
+        }
+        Walk(this);
+
+        int i = 1;
+        foreach (var nav in navs)
+        {
+            nav.IsChecked = true;
+            RefreshDashboard();
+            OnStatusChanged();
+            ErrorText.Visibility = Visibility.Collapsed;
+            await Task.Delay(600);
+            await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            root.UpdateLayout();
+
+            var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                (int)(root.ActualWidth * 2), (int)(root.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
+            bmp.Render(root);
+            var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+            using var file = System.IO.File.Create(System.IO.Path.Combine(folder, $"{i++:00}-{nav.Tag}.png"));
+            enc.Save(file);
+        }
+    }
+
     // ---------------- Updates ----------------
 
     private async void OnCheckUpdate(object sender, RoutedEventArgs e)

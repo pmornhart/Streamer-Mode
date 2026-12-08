@@ -1,0 +1,90 @@
+name: Fotos
+
+# Startet die App auf einem echten Windows, fotografiert jede Seite und zeigt die Schwärzung
+# auf dem Bildschirm. Ergebnis: Actions → „Fotos“ → Lauf → Artifacts → „Fotos“.
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", ".github/workflows/screenshots.yml"]
+  workflow_dispatch:
+
+jobs:
+  fotos:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: App bauen
+        run: dotnet publish src/StreamerMode.App -c Release -r win-x64 --self-contained true -o app
+
+      - name: Beispiel-Einstellungen (ausgedachte Daten)
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:APPDATA "StreamerMode"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          @'
+          {
+            "Mode": "On",
+            "Target": "Screen",
+            "SuppressNotifications": false,
+            "CheckForUpdates": false,
+            "StartWithWindows": false,
+            "CoverScreenUntilFirstScan": false,
+            "MyData": {
+              "Names": ["Max Mustermann"],
+              "Usernames": ["xXGamerXx"],
+              "Phones": ["+49 170 1234567"],
+              "Emails": ["max.muster@example.org"],
+              "Addresses": ["Lindenstraße 12"],
+              "Places": ["12345 Musterstadt"],
+              "Other": []
+            }
+          }
+          '@ | Set-Content -Encoding utf8 (Join-Path $dir "settings.json")
+
+      - name: Seiten fotografieren
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force fotos | Out-Null
+          $p = Start-Process app/StreamerMode.exe -ArgumentList "--screenshots", "$PWD\fotos" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill() }
+          Get-ChildItem fotos
+
+      - name: Schwärzung auf dem Bildschirm fotografieren
+        shell: pwsh
+        run: |
+          @"
+          Beispiel (ausgedachte Daten):
+
+          Hallo Max Mustermann,
+          ruf mich an unter 0170 1234567 oder schreib an max.muster@example.org.
+          Lieferadresse: Lindenstraße 12, 12345 Musterstadt
+          Kreditkarte: 4111 1111 1111 1111
+          Dieser Text bleibt sichtbar.
+          "@ | Set-Content -Encoding utf8 demo.txt
+          $app = Start-Process app/StreamerMode.exe -ArgumentList "--minimized" -PassThru
+          Start-Sleep 5
+          $np = Start-Process notepad.exe -ArgumentList "$PWD\demo.txt" -PassThru
+          Start-Sleep 8
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          # CaptureBlt, damit das Overlay mit auf dem Foto ist
+          $op = [System.Drawing.CopyPixelOperation]::SourceCopy -bor [System.Drawing.CopyPixelOperation]::CaptureBlt
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size, $op)
+          $bmp.Save("$PWD\fotos\90-bildschirm.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          $np.Kill(); $app.Kill()
+          Copy-Item (Join-Path $env:APPDATA "StreamerMode\log.txt") fotos/log.txt -ErrorAction SilentlyContinue
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Fotos
+          path: fotos/
+          retention-days: 30

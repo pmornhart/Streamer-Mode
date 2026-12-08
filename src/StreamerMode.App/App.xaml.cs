@@ -1,3 +1,4 @@
+using StreamerMode.Core.Detection;
 using System.IO;
 using System.Windows;
 using StreamerMode.App.Services;
@@ -121,6 +122,23 @@ public partial class App : Application
 
         Shortcuts.EnsureStartMenu();
         if (firstRun) Shortcuts.CreateDesktop();
+
+        // Fotos aller Seiten für README/Vorschau (GitHub Actions: screenshots.yml), mit Beispielzahlen
+        int shotIdx = Array.IndexOf(e.Args, "--screenshots");
+        if (shotIdx >= 0 && shotIdx + 1 < e.Args.Length)
+        {
+            var stats = _engine.Stats;
+            stats.SetActive(true, "Outlook ist geöffnet");
+            stats.AddFindings(new[] { SensitiveCategory.CustomTerm, SensitiveCategory.CustomTerm, SensitiveCategory.CustomTerm, SensitiveCategory.Email, SensitiveCategory.Email });
+            stats.AddFindings(new[] { SensitiveCategory.Phone, SensitiveCategory.Phone, SensitiveCategory.StreetAddress, SensitiveCategory.Iban });
+            foreach (var ms in new[] { 95.0, 120, 110, 140, 105 }) stats.AddScanTime(ms);
+            stats.CurrentBars = 4;
+            ShowSettings();
+            try { await _window!.SaveScreenshotsAsync(e.Args[shotIdx + 1]); }
+            catch (Exception ex) { Log.Write("Fotos: " + ex); }
+            Shutdown();
+            return;
+        }
 
         // Doppelklick öffnet immer das Fenster; nur der Windows-Autostart startet still im Hintergrund.
         bool minimized = e.Args.Contains("--minimized");
