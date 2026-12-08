@@ -26,8 +26,24 @@ jobs:
           Copy-Item Update.cmd StreamerMode/
           Copy-Item README.md StreamerMode/LIESMICH.md
 
+      - name: Setup.exe bauen (Probe für das Release)
+        shell: pwsh
+        run: |
+          [xml]$p = Get-Content src/StreamerMode.App/StreamerMode.App.csproj -Raw
+          $v = ($p.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc /Q "/DAppVersion=$v" "/DSourceDir=$PWD\StreamerMode" "/DOutputDir=$PWD\dist" installer\StreamerMode.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup fehlgeschlagen" }
+
       - uses: actions/upload-artifact@v4
         with:
           name: StreamerMode
           path: StreamerMode/
+          retention-days: 90
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StreamerMode-Setup
+          path: dist/*.exe
           retention-days: 90

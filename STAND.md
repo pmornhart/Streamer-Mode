@@ -23,7 +23,8 @@
 - Diagnose: --ocr-dump <datei> (nur Fehlersuche), Masken-Seite /state
 - Ziffern-Lesefehler (I/l/| → 1, O/o → 0) werden für Nummern zurückgerechnet
 - Update-Funktion (GitHub-Releases, privat über gh/GCM-Token), Update.cmd
-- GitHub Actions: Tests bei Push; „Download bauen“ legt bei jedem Push auf main die App als Artifact ab; Release-Build bei Tag v* (Tag-Push aus der Cloud-Sitzung ist gesperrt)
+- GitHub Actions: Tests bei Push; „Download bauen“ legt bei jedem Push auf main die App und die Setup.exe als Artifact ab
+- Release wie bei ClipForge/MorniLAN: Setup.exe mit Inno Setup (installer/StreamerMode.iss, pro Benutzer, ohne Admin), Workflow „Release“ per Run workflow (Version aus der csproj) oder Tag v*. Aus der Cloud-Sitzung werden weder Tag noch Release-Lauf gestartet, das klickt Philip
 
 ## Offen / zu prüfen
 - Auf Windows Server 2025 (GitHub Actions) läuft die App: Seiten, Overlay und Erkennung von Name/Nummer/E-Mail/Adresse funktionieren. Rückmeldung von Philip auf seinem PC steht noch aus.

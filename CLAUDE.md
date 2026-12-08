@@ -12,4 +12,4 @@
 ## Bauen und testen
 - Tests (laufen auch unter Linux): `dotnet test tests/StreamerMode.Tests`
 - Die WPF-App braucht das offizielle Microsoft-.NET-SDK (das Ubuntu-Paket hat keine Windows-Desktop-Teile).
-- Releases baut GitHub Actions (`.github/workflows/release.yml`) bei einem Tag `v*`.
+- Releases: Version in der csproj erhöhen, Philip startet Actions → „Release“ → Run workflow (oder Tag `v*`). Baut Setup.exe (Inno Setup) + StreamerMode.exe.

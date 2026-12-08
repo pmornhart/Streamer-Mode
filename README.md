@@ -46,10 +46,9 @@ PLZ und Ort · Passwörter, API-Schlüssel und Tokens · Twitch- und YouTube-Str
 
 ## 🚀 Installation
 
-1. Auf GitHub oben auf [**Actions**](../../actions/workflows/build.yml) → neuester Lauf von **„Download bauen“** → unten bei **Artifacts** auf **StreamerMode** klicken. Die Zip-Datei entpacken.
-   (Gibt es ein [Release](../../releases/latest), geht es auch dort.)
-2. **`StreamerMode.exe`** doppelklicken – eine Installation ist nicht nötig.
-   Meldet Windows „Der Computer wurde durch Windows geschützt“: **Weitere Informationen → Trotzdem ausführen**.
+1. Unter [**Releases**](../../releases/latest) die Datei **`StreamerMode-Setup-….exe`** herunterladen und doppelklicken.
+   Admin-Rechte braucht es nicht. Meldet Windows „Der Computer wurde durch Windows geschützt“: **Weitere Informationen → Trotzdem ausführen**.
+2. Ohne Installation geht es auch: im selben Release **`StreamerMode.exe`** laden und starten.
 3. Das Fenster öffnet sich, und Streamer Mode legt sich ins **Startmenü** und auf den **Desktop**. Unten rechts in der Taskleiste erscheint das Symbol: **grau = aus, farbig = an**.
    Fenster schließen = App läuft im Hintergrund weiter. Nochmal öffnen: Desktop-Symbol, Startmenü oder Klick aufs Taskleisten-Symbol.
 
@@ -122,7 +121,7 @@ dotnet test tests/StreamerMode.Tests
 dotnet publish src/StreamerMode.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out
 ```
 
-Ein neues Release entsteht automatisch, wenn ein Tag `v1.2.3` gepusht wird (GitHub Actions baut die `.exe`).
+Neues Release (wie bei ClipForge und MorniLAN): Version in `src/StreamerMode.App/StreamerMode.App.csproj` erhöhen, pushen, dann auf GitHub **Actions → „Release“ → Run workflow**. GitHub baut `StreamerMode-Setup-<Version>.exe` und `StreamerMode.exe` und legt das Release an. Ein Tag `v1.2.3` startet es ebenfalls.
 
 | Ordner | Inhalt |
 |---|---|

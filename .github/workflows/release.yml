@@ -1,22 +1,28 @@
+# Veröffentlicht ein Release – genau wie bei ClipForge und MorniLAN:
+# baut auf Windows die StreamerMode-Setup-<Version>.exe (Inno Setup, ohne Admin-Rechte)
+# und legt das GitHub-Release v<Version> an.
+#
+# Starten: Actions → „Release“ → Run workflow (auf main). Die Version kommt aus
+# src/StreamerMode.App/StreamerMode.App.csproj. Ein schon vorhandenes Release wird nie überschrieben.
+# Ein Tag v1.2.3 startet den Workflow ebenfalls.
 name: Release
 
-# Baut die Windows-App und hängt sie an das Release. Startet bei einem Tag „v1.2.3“
-# oder wenn auf GitHub ein Release veröffentlicht wird. Die App sucht dort nach Updates.
 on:
+  workflow_dispatch:
   push:
     tags: ["v*"]
-  release:
-    types: [published]
-
-concurrency:
-  group: release-${{ github.ref_name }}
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -24,32 +30,62 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
+      - name: Version prüfen
+        id: meta
+        shell: pwsh
+        run: |
+          [xml]$p = Get-Content src/StreamerMode.App/StreamerMode.App.csproj -Raw
+          $v = ($p.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}".TrimStart("v") -ne $v) {
+            throw "Tag ${{ github.ref_name }} passt nicht zur Version $v in der csproj"
+          }
+          gh release view "v$v" *> $null
+          if ($LASTEXITCODE -eq 0) { throw "Release v$v gibt es schon. Erst die Version in der csproj erhöhen." }
+          $global:LASTEXITCODE = 0
+          Add-Content $env:GITHUB_OUTPUT "version=$v"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - name: Tests
         run: dotnet test tests/StreamerMode.Tests -c Release
 
       - name: App bauen
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}".TrimStart("v")
           dotnet publish src/StreamerMode.App -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none `
-            -p:Version=$version -o out
+            -p:Version=${{ steps.meta.outputs.version }} -o out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item Update.cmd out/
-          Copy-Item README.md out/LIESMICH.md
-          New-Item -ItemType Directory pkg/StreamerMode | Out-Null
-          Copy-Item out/* pkg/StreamerMode/
-          Compress-Archive -Path pkg/StreamerMode -DestinationPath StreamerMode.zip
+
+      - name: Setup.exe bauen (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          & $iscc /Q "/DAppVersion=${{ steps.meta.outputs.version }}" "/DSourceDir=$PWD\out" "/DOutputDir=$PWD\dist" installer\StreamerMode.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup fehlgeschlagen" }
+          Copy-Item out/StreamerMode.exe dist/
 
       - name: Release veröffentlichen
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          $tag = "${{ github.ref_name }}"
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag out/StreamerMode.exe StreamerMode.zip --clobber
-          } else {
-            gh release create $tag out/StreamerMode.exe StreamerMode.zip --title "Streamer Mode $tag" --generate-notes
-          }
+          $notes = @'
+          ## Download
+
+          | Datei | Wofür |
+          |---|---|
+          | **`StreamerMode-Setup-….exe`** | Installieren (empfohlen): Startmenü, Desktop-Verknüpfung, Deinstallieren über Windows |
+          | `StreamerMode.exe` | Ohne Installation starten; die App aktualisiert sich hierüber selbst |
+
+          Windows zeigt beim ersten Start eventuell „Der Computer wurde durch Windows geschützt“, weil das Setup nicht signiert ist: **Weitere Informationen → Trotzdem ausführen**.
+
+          '@
+          gh release create "v$env:VERSION" "dist/StreamerMode-Setup-$env:VERSION.exe" dist/StreamerMode.exe `
+            --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" `
+            --title "Streamer Mode $env:VERSION" --notes $notes --generate-notes
+          if ($LASTEXITCODE -ne 0) { throw "gh release create fehlgeschlagen" }
