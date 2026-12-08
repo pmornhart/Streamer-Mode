@@ -147,7 +147,7 @@
                                     <StackPanel>
                                         <TextBlock Text="&#xE714;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="22" Margin="0,0,0,10" />
                                         <TextBlock Text="Nur im Stream" FontWeight="SemiBold" FontSize="15" />
-                                        <TextBlock Style="{StaticResource Sub}" Text="Über OBS. Du siehst alles normal, nur deine Zuschauer sehen Balken." Margin="0,4,0,0" />
+                                        <TextBlock Style="{StaticResource Sub}" Text="Über OBS, Meld Studio &amp; Co. Du siehst alles normal, nur deine Zuschauer sehen Balken." Margin="0,4,0,0" />
                                     </StackPanel>
                                 </RadioButton>
                                 <RadioButton x:Name="TargetScreen" Style="{StaticResource OptionCard}" GroupName="Target" Checked="OnTargetChecked">
@@ -292,7 +292,52 @@
                 <StackPanel x:Name="PageObs" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource H1}" Text="Streaming" />
                     <TextBlock Style="{StaticResource Sub}" FontSize="14" Margin="0,6,0,18"
-                               Text="Streamer Mode schaltet sich von selbst ein, wenn du mit OBS, Meld Studio, Streamlabs oder einem anderen Programm streamst." />
+                               Text="Mit OBS oder Meld Studio schwärzt Streamer Mode nur im Stream und schaltet sich beim Live-Gehen von selbst ein. Für andere Programme gibt es die Browser-Ebene." />
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Meld Studio" />
+                            <CheckBox x:Name="MeldEnabled" Style="{StaticResource Switch}" Content="Mit Meld Studio verbinden" FontWeight="SemiBold" Click="OnMeldCommit" />
+                            <Border Style="{StaticResource Chip}" HorizontalAlignment="Left" Margin="0,8,0,8">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse x:Name="MeldDot" Width="8" Height="8" Fill="{StaticResource Muted}" Margin="0,0,8,0" />
+                                    <TextBlock x:Name="MeldStatusText" FontSize="13" />
+                                </StackPanel>
+                            </Border>
+                            <CheckBox x:Name="MeldOnStream" Style="{StaticResource Switch}" Content="Einschalten, wenn Meld streamt" Click="OnMeldCommit" />
+                            <CheckBox x:Name="MeldOnRecord" Style="{StaticResource Switch}" Content="Einschalten, wenn Meld aufnimmt" Click="OnMeldCommit" />
+                            <TextBlock Style="{StaticResource Sub}" FontSize="12.5" Margin="0,8,0,0" TextWrapping="Wrap"
+                                       Text="Falls die Verbindung nicht klappt: in Meld unter Einstellungen → Erweitert die Fernsteuerung (Remote) erlauben." />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Nur im Stream – mit Meld, Streamlabs, XSplit &amp; Co." />
+                            <TextBlock Style="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                       Text="Füge diese Adresse in deinem Streaming-Programm einmal als Browser-Ebene ein. Dann sehen nur deine Zuschauer die Balken – dein Bildschirm bleibt normal. Danach auf der Startseite „Nur im Stream“ wählen." />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="MaskUrl" IsReadOnly="True" FontFamily="Cascadia Mono, Consolas" />
+                                <Button Grid.Column="1" Style="{StaticResource Primary}" Content="Kopieren" Margin="10,0,0,0" Click="OnCopyMaskUrl" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,12,0,0" FontSize="13"
+                                       Text="So geht's in Meld Studio: Ebene hinzufügen (+) → Browser → Adresse einfügen. Die Ebene ganz nach oben schieben und so groß wie das ganze Bild machen. Die Bildschirmaufnahme muss ebenfalls das ganze Bild füllen. In Streamlabs/XSplit genauso über „Browser-Quelle“." />
+                            <TextBlock Text="Welcher Bildschirm ist im Stream zu sehen?" FontWeight="SemiBold" Margin="0,14,0,8" />
+                            <Border Style="{StaticResource SegmentBar}" HorizontalAlignment="Left">
+                                <StackPanel x:Name="MonitorPanel" Orientation="Horizontal" />
+                            </Border>
+                            <Border Style="{StaticResource Chip}" HorizontalAlignment="Left" Margin="0,12,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse x:Name="PageDot" Width="8" Height="8" Fill="{StaticResource Muted}" Margin="0,0,8,0" />
+                                    <TextBlock x:Name="PageStatus" FontSize="13" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
                     <Border Style="{StaticResource CardBox}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource H2}" Text="Andere Streaming-Programme" />

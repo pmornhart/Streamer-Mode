@@ -97,6 +97,25 @@ jobs:
           $np.Kill(); $app.Kill()
           Copy-Item (Join-Path $env:APPDATA "StreamerMode\log.txt") fotos/log.txt -ErrorAction SilentlyContinue
 
+      - name: Browser-Ebene (Meld & Co.) fotografieren
+        shell: pwsh
+        run: |
+          $f = Join-Path $env:APPDATA "StreamerMode\settings.json"
+          (Get-Content $f -Raw) -replace '"Target": "Screen"', '"Target": "Obs"' | Set-Content -Encoding utf8 $f
+          $app = Start-Process app/StreamerMode.exe -ArgumentList "--minimized" -PassThru
+          Start-Sleep 4
+          $np = Start-Process notepad.exe -ArgumentList "$PWD\demo.txt" -PassThru
+          Start-Sleep 4
+          # Eine Browser-Ebene verbindet sich (wie in Meld), danach wird nur dort geschwärzt
+          $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          $keep = Start-Process $edge -ArgumentList "--headless=new", "--disable-gpu", "--remote-debugging-port=9333", "http://localhost:47920/" -PassThru
+          Start-Sleep 6
+          & $edge --headless=new --disable-gpu --window-size=1024,768 --virtual-time-budget=4000 --screenshot="$PWD\fotos\91-browser-ebene.png" "http://localhost:47920/"
+          Start-Sleep 3
+          Invoke-WebRequest http://localhost:47920/ -UseBasicParsing | Select-Object -ExpandProperty StatusCode
+          $keep.Kill(); $np.Kill(); $app.Kill()
+          Copy-Item (Join-Path $env:APPDATA "StreamerMode\log.txt") fotos/log.txt -Force -ErrorAction SilentlyContinue
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

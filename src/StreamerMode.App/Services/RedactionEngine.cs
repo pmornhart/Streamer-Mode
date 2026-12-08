@@ -20,6 +20,7 @@ public sealed class RedactionEngine : IDisposable
     private readonly Dispatcher _ui;
     private readonly Func<ObsService?> _obs;
     private readonly Func<WindowScanner?> _windows;
+    private readonly Func<MaskServer?> _maskPage;
     private readonly Dictionary<string, OverlayWindow> _overlays = new();
     private readonly SemaphoreSlim _wake = new(0, 1);
     private readonly SemaphoreSlim _scanLock = new(1, 1);
@@ -30,8 +31,9 @@ public sealed class RedactionEngine : IDisposable
     private DispatcherTimer? _topmostTimer;
     private ConcurrentDictionary<string, RegionTracker> _trackers = new();
 
-    public RedactionEngine(Dispatcher ui, StreamerSettings settings, Func<ObsService?> obs, Func<WindowScanner?> windows)
+    public RedactionEngine(Dispatcher ui, StreamerSettings settings, Func<ObsService?> obs, Func<WindowScanner?> windows, Func<MaskServer?> maskPage)
     {
+        _maskPage = maskPage;
         _ui = ui;
         _settings = settings;
         _obs = obs;
@@ -114,6 +116,7 @@ public sealed class RedactionEngine : IDisposable
             SyncOverlays(false);
         });
         _obs()?.ClearMasks();
+        _maskPage()?.Update(EmptyPageJson());
         Stats.CurrentBars = 0;
         Output = "";
         StatusChanged?.Invoke();
@@ -181,22 +184,40 @@ public sealed class RedactionEngine : IDisposable
         }
     }
 
+    private string EmptyPageJson() => Core.Stream.MaskPage.ToJson(Array.Empty<PixelRect>(), 1, 1, _settings.BarColor);
+
+    /// <summary>Balken des Monitors, der im Stream zu sehen ist, für die Browser-Ebene.</summary>
+    private string PageJson(Dictionary<string, IReadOnlyList<PixelRect>> perId)
+    {
+        var screens = WinForms.Screen.AllScreens;
+        var screen = screens.FirstOrDefault(s => s.DeviceName == _settings.StreamMonitor)
+                     ?? WinForms.Screen.PrimaryScreen ?? screens[0];
+        var regions = perId.TryGetValue(screen.DeviceName, out var r) ? r : Array.Empty<PixelRect>();
+        return Core.Stream.MaskPage.ToJson(regions, screen.Bounds.Width, screen.Bounds.Height, _settings.BarColor);
+    }
+
     /// <summary>Gibt die Stellen an OBS und/oder die Overlays weiter.</summary>
     private void Publish(Dictionary<Drawing.Rectangle, IReadOnlyList<PixelRect>> perMonitor,
         Dictionary<string, IReadOnlyList<PixelRect>> perId, bool first, CancellationToken ct)
     {
         var target = _settings.Target;
         var obs = _obs();
+        var page = _maskPage();
         bool useObs = target != RedactionTarget.Screen && obs?.CanMask == true;
-        // Sicherheitsnetz: Ist „nur OBS“ gewählt, aber OBS nicht bereit, wird auf dem Bildschirm geschwärzt.
-        bool useOverlay = target != RedactionTarget.Obs || !useObs;
+        // Browser-Ebene in Meld Studio, Streamlabs & Co.: zählt, sobald mindestens eine verbunden ist
+        bool usePage = target != RedactionTarget.Screen && page?.ClientCount > 0;
+        bool inStream = useObs || usePage;
+        // Sicherheitsnetz: Ist „nur im Stream“ gewählt, aber nichts bereit, wird auf dem Bildschirm geschwärzt.
+        bool useOverlay = target != RedactionTarget.Obs || !inStream;
 
         if (useObs) obs!.UpdateMasks(perMonitor);
         else obs?.ClearMasks();
+        page?.Update(target != RedactionTarget.Screen ? PageJson(perId) : EmptyPageJson());
 
-        string output = useObs && useOverlay ? "in OBS und auf dem Bildschirm"
-            : useObs ? "nur im OBS-Bild"
-            : target == RedactionTarget.Obs ? "auf dem Bildschirm (OBS nicht bereit)"
+        string where = useObs && usePage ? "im Stream (OBS und Browser-Ebene)" : useObs ? "im OBS-Bild" : "im Stream (Browser-Ebene)";
+        string output = inStream && useOverlay ? where + " und auf dem Bildschirm"
+            : inStream ? "nur " + where
+            : target == RedactionTarget.Obs ? "auf dem Bildschirm (Stream-Programm nicht bereit)"
             : "auf dem Bildschirm";
         bool outputChanged = output != Output;
         Output = output;

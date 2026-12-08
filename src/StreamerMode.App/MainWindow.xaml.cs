@@ -95,6 +95,10 @@ public partial class MainWindow : Window
         ObsOnStream.IsChecked = S.ObsActivateOnStream;
         ObsOnRecord.IsChecked = S.ObsActivateOnRecord;
         ObsWhenRunning.IsChecked = S.ObsActivateWhenRunning;
+        MeldEnabled.IsChecked = S.MeldEnabled;
+        MeldOnStream.IsChecked = S.MeldActivateOnStream;
+        MeldOnRecord.IsChecked = S.MeldActivateOnRecord;
+        BuildMonitorChoice();
         foreach (var cb in _streamingApps) cb.IsChecked = S.StreamingAppsWhenRunning.Contains((string)cb.Tag);
         (S.ObsSafetyDelayMs switch { <= 0 => Delay0, <= 300 => Delay300, <= 600 => Delay600, _ => Delay1000 }).IsChecked = true;
         SuppressNotifications.IsChecked = S.SuppressNotifications;
@@ -185,6 +189,44 @@ public partial class MainWindow : Window
             list.AddRange(box.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Distinct());
         S.MyData = d;
         Commit();
+    }
+
+    private void OnMeldCommit(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        S.MeldEnabled = MeldEnabled.IsChecked == true;
+        S.MeldActivateOnStream = MeldOnStream.IsChecked == true;
+        S.MeldActivateOnRecord = MeldOnRecord.IsChecked == true;
+        Commit();
+    }
+
+    private void OnCopyMaskUrl(object sender, RoutedEventArgs e)
+    {
+        try { Clipboard.SetText(MaskUrl.Text); ((Button)sender).Content = "Kopiert ✓"; }
+        catch { MaskUrl.SelectAll(); MaskUrl.Focus(); }
+    }
+
+    private void BuildMonitorChoice()
+    {
+        MonitorPanel.Children.Clear();
+        var screens = System.Windows.Forms.Screen.AllScreens;
+        int n = 1;
+        foreach (var sc in screens)
+        {
+            var rb = new RadioButton
+            {
+                Style = (Style)FindResource("Segment"), GroupName = "StreamMonitor", Tag = sc.DeviceName,
+                Content = $"Bildschirm {n++}{(sc.Primary ? " (Haupt)" : "")} · {sc.Bounds.Width}×{sc.Bounds.Height}",
+                IsChecked = S.StreamMonitor == sc.DeviceName || (string.IsNullOrEmpty(S.StreamMonitor) && sc.Primary),
+            };
+            rb.Checked += (_, _) =>
+            {
+                if (_loading) return;
+                S.StreamMonitor = sc.Primary ? null : (string)rb.Tag;
+                Commit();
+            };
+            MonitorPanel.Children.Add(rb);
+        }
     }
 
     private void OnStreamingAppCommit(object sender, RoutedEventArgs e)
@@ -386,14 +428,28 @@ public partial class MainWindow : Window
         AddChip(S.MyData.Count == 0 ? "Meine Daten noch leer – bitte eintragen" : $"{S.MyData.Count} eigene Daten geschützt",
             S.MyData.Count == 0 ? "Warn" : "Ok");
 
+        MeldStatusText.Text = AppRef.MeldStatus;
+        MeldDot.Fill = (Brush)FindResource(AppRef.MeldConnected ? "Ok" : "Muted");
+        if (AppRef.MaskPage is { } page)
+        {
+            MaskUrl.Text = page.Url;
+            int clients = page.ClientCount;
+            PageStatus.Text = page.Error ?? (clients == 0 ? "Noch keine Browser-Ebene verbunden"
+                : clients == 1 ? "1 Browser-Ebene verbunden – bereit" : $"{clients} Browser-Ebenen verbunden – bereit");
+            PageDot.Fill = (Brush)FindResource(page.Error != null ? "Warn" : clients > 0 ? "Ok" : "Muted");
+        }
+        else { MaskUrl.Text = ""; PageStatus.Text = "Browser-Ebene ist ausgeschaltet"; }
+        if (S.MeldEnabled && AppRef.MeldConnected) AddChip("Meld verbunden", "Ok");
+        if ((AppRef.MaskPage?.ClientCount ?? 0) > 0) AddChip("Browser-Ebene verbunden", "Ok");
+
         ObsStatus.Text = AppRef.ObsStatus;
         ObsDot.Fill = (Brush)FindResource(AppRef.ObsConnected ? "Ok" : S.ObsEnabled ? "Warn" : "Muted");
 
-        if (S.Target == RedactionTarget.Obs && !AppRef.ObsCanMask)
+        if (S.Target == RedactionTarget.Obs && !AppRef.StreamCanMask)
         {
             TargetHint.Text = AppRef.ObsConnected
                 ? "OBS ist verbunden, aber in der aktuellen Szene gibt es keine „Bildschirmaufnahme“. Bis dahin wird sicherheitshalber auf dem Bildschirm geschwärzt."
-                : "OBS ist nicht verbunden (Seite „OBS“). Bis dahin wird sicherheitshalber auf dem Bildschirm geschwärzt.";
+                : "Weder OBS noch eine Browser-Ebene (Meld & Co.) ist verbunden – siehe Seite „Streaming“. Bis dahin wird sicherheitshalber auf dem Bildschirm geschwärzt.";
             TargetHint.Visibility = Visibility.Visible;
         }
         else TargetHint.Visibility = Visibility.Collapsed;

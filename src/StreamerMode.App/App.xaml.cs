@@ -17,6 +17,8 @@ public partial class App : Application
     private ProcessWatcher? _processes;
     private WindowScanner? _windows;
     private ObsService? _obs;
+    private MaskServer? _maskServer;
+    private MeldService? _meld;
     private string _obsKey = "";
     private HotkeyManager? _hotkey;
     private TrayIcon? _tray;
@@ -28,6 +30,11 @@ public partial class App : Application
     public string ObsStatus => _settings.ObsEnabled ? (_obs?.Status ?? "nicht verbunden") : "Verbindung ausgeschaltet";
     public bool ObsConnected => _obs?.IsConnected == true;
     public bool ObsCanMask => _obs?.CanMask == true;
+    public MaskServer? MaskPage => _maskServer;
+    public string MeldStatus => _settings.MeldEnabled ? (_meld?.Status ?? "nicht verbunden") : "Verbindung ausgeschaltet";
+    public bool MeldConnected => _meld?.IsConnected == true;
+    /// <summary>Kann gerade „nur im Stream“ geschwärzt werden (OBS-Masken oder Browser-Ebene verbunden)?</summary>
+    public bool StreamCanMask => ObsCanMask || (_maskServer?.ClientCount ?? 0) > 0;
     public string HotkeyError { get; private set; } = "";
     public UpdateService.Release? AvailableUpdate { get; private set; }
 
@@ -85,7 +92,7 @@ public partial class App : Application
         _notifications.Restore(); // falls die App beim letzten Mal abgestürzt ist
 
         _controller = new ActivationController(_settings.Mode);
-        _engine = new RedactionEngine(Dispatcher, _settings, () => _obs, () => _windows);
+        _engine = new RedactionEngine(Dispatcher, _settings, () => _obs, () => _windows, () => _maskServer);
         _engine.StatusChanged += () => Dispatcher.BeginInvoke(RaiseStatus);
         _controller.ActiveChanged += (active, _) => Dispatcher.BeginInvoke(() => OnActiveChanged(active));
 
@@ -179,6 +186,32 @@ public partial class App : Application
         }
         else _ = _obs?.SetupAsync(force: true); // Verzögerung/Farbe in OBS angleichen
 
+        // Masken-Seite für Meld Studio, Streamlabs & Co.
+        if (!_settings.MaskPageEnabled || _maskServer?.Port != _settings.MaskPagePort)
+        {
+            _maskServer?.Dispose();
+            _maskServer = null;
+        }
+        if (_settings.MaskPageEnabled && _maskServer == null)
+        {
+            _maskServer = new MaskServer(_settings.MaskPagePort);
+            _maskServer.ClientsChanged += () => { Dispatcher.BeginInvoke(RaiseStatus); _engine.Wake(); };
+        }
+
+        // Meld Studio
+        if (_settings.MeldEnabled && _meld == null)
+        {
+            _meld = new MeldService(_controller, _settings);
+            _meld.StatusChanged += () => Dispatcher.BeginInvoke(RaiseStatus);
+        }
+        else if (!_settings.MeldEnabled && _meld != null)
+        {
+            var oldMeld = _meld;
+            _meld = null;
+            _ = oldMeld.DisposeAsync().AsTask();
+        }
+        _meld?.ApplySettings(_settings);
+
         HotkeyError = _hotkey?.Register(_settings.Hotkey) ?? "";
 
         try { Autostart.Set(_settings.StartWithWindows, _settings.StartMinimized); }
@@ -263,6 +296,8 @@ public partial class App : Application
             _processes?.Dispose();
             _windows?.Dispose();
             _obs?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2));
+            _meld?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(1));
+            _maskServer?.Dispose();
             _hotkey?.Dispose();
             _tray?.Dispose();
         }

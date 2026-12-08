@@ -68,6 +68,18 @@ public sealed class StreamerSettings
     /// </summary>
     public int ObsSafetyDelayMs { get; set; }
 
+    // --- Browser-Quelle (Meld Studio, Streamlabs, XSplit …) ---
+    /// <summary>Masken-Seite unter http://localhost:Port/ anbieten.</summary>
+    public bool MaskPageEnabled { get; set; } = true;
+    public int MaskPagePort { get; set; } = Stream.MaskPage.DefaultPort;
+    /// <summary>Welcher Monitor im Stream gezeigt wird (Gerätename), leer = Hauptmonitor.</summary>
+    public string? StreamMonitor { get; set; }
+
+    // --- Meld Studio ---
+    public bool MeldEnabled { get; set; } = true;
+    public bool MeldActivateOnStream { get; set; } = true;
+    public bool MeldActivateOnRecord { get; set; } = true;
+
     // --- Andere Streaming-Programme (Meld Studio, Streamlabs …) ---
     /// <summary>IDs aus <see cref="Activation.StreamingApps"/>: läuft eines davon, geht der Modus an.</summary>
     public List<string> StreamingAppsWhenRunning { get; set; } = Activation.StreamingApps.DefaultIds();

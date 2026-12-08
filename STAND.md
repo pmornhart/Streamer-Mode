@@ -1,12 +1,14 @@
 # Stand
 
-**Version 1.4.0**
+**Version 1.5.0**
 
 ## Fertig
 - Erkennung von E-Mail, Telefon, IBAN, Kreditkarte, IP, Adresse, PLZ/Ort, Schlüsseln/Tokens, Stream-Keys, beschrifteten Werten, eigenen Begriffen
 - Schneller Scan: Takt 50 ms, nur geänderte Bildschirmstreifen werden gelesen, große Änderungen in Stücken parallel (bis 4 Erkenner), Blitz-Durchgang ohne Vergrößerung bei großen Änderungen und genaues Nachlesen im nächsten ruhigen Takt, sofortiger Scan bei Fensterwechsel
 - Meine Daten (eigene Seite): Namen, Benutzernamen, Telefon, E-Mail, Straße, PLZ/Ort, Sonstiges. Immer aktiv. Erkennt Tipp-Anfänge am Zeilenende (ab 4 Zeichen und halber Wortlänge), Nummern in jeder Schreibweise (+49/0049/0, ab 5 Ziffern beim Tippen), Namensteile einzeln, Lesefehler (1 Buchstabe, rn/m, i/l). Alte „eigene Begriffe“ landen unter Sonstiges
 - Wo schwärzen: nur OBS (Masken-Szene), ganzer Bildschirm (Overlay) oder beides; ohne OBS automatisch Bildschirm
+- Meld Studio: Verbindung über WebChannel (ws://127.0.0.1:13376, Qt-WebChannel-Protokoll, eigener Client in Core/Meld): an bei Stream/Aufnahme, blendet Masken-Ebene ein (setProperty visible), Status zeigt ob Ebene in aktueller Szene liegt. Ebenen anlegen/verschieben kann die Meld-Schnittstelle nicht
+- Browser-Ebene für Meld/Streamlabs/XSplit: eingebauter Mini-Webserver auf 127.0.0.1:47920 (Seite + Server-Sent Events, Balken in Prozent des gewählten Monitors). Ist eine Ebene verbunden, zählt „Nur im Stream“ als bereit
 - Durchblitz-Schutz: optionaler Render-Delay-Filter auf der Bildschirmaufnahme in OBS
 - Auslöser: Apps (Liste mit Icons aus Startmenü + laufenden Programmen), Websites (Adressleiste per UI Automation oder Fenstertitel), OBS Stream/Aufnahme/geöffnet
 - Andere Streaming-Programme (Meld Studio, Streamlabs, XSplit, Twitch Studio, PRISM, vMix): offen = Modus an, Schwärzen auf dem Bildschirm; Seite „OBS“ heißt jetzt „Streaming“
@@ -23,5 +25,6 @@
 ## Offen / zu prüfen
 - Auf Windows Server 2025 (GitHub Actions) läuft die App: Seiten, Overlay und Erkennung von Name/Nummer/E-Mail/Adresse funktionieren. Rückmeldung von Philip auf seinem PC steht noch aus.
 - OBS-Masken mit echtem OBS testen (Zuordnung Bildschirmaufnahme ↔ Monitor erfolgt über die Größe)
+- Meld-Anbindung und Browser-Ebene mit echtem Meld Studio testen (Protokoll nach Doku, nicht gegen echtes Meld geprüft; Fernsteuerung evtl. in Meld erlauben)
 - Prozessnamen von Meld Studio & Co. auf echtem Windows prüfen (geraten: MeldStudio.exe usw.)
 - Tempo und CPU-Last auf echtem Windows messen (Takt 50 ms, parallele Erkennung)
