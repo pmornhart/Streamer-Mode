@@ -31,6 +31,9 @@
                     <RadioButton x:Name="NavStart" Style="{StaticResource Nav}" GroupName="Nav" IsChecked="True" Checked="OnNav" Tag="PageStart">
                         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="26" VerticalAlignment="Center" /><TextBlock Text="Start" /></StackPanel>
                     </RadioButton>
+                    <RadioButton Style="{StaticResource Nav}" GroupName="Nav" Checked="OnNav" Tag="PageMine">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE77B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="26" VerticalAlignment="Center" /><TextBlock Text="Meine Daten" /></StackPanel>
+                    </RadioButton>
                     <RadioButton Style="{StaticResource Nav}" GroupName="Nav" Checked="OnNav" Tag="PageTriggers">
                         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE71D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="26" VerticalAlignment="Center" /><TextBlock Text="Apps &amp; Websites" /></StackPanel>
                     </RadioButton>
@@ -169,6 +172,56 @@
                     <TextBlock x:Name="ErrorText" Foreground="{StaticResource Warn}" TextWrapping="Wrap" Visibility="Collapsed" Margin="4,0,0,10" />
                 </StackPanel>
 
+                <!-- ===== Meine Daten ===== -->
+                <StackPanel x:Name="PageMine" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource H1}" Text="Meine Daten" />
+                    <TextBlock Style="{StaticResource Sub}" FontSize="14" Margin="0,6,0,18" TextWrapping="Wrap"
+                               Text="Trag hier ein, was nie im Stream zu sehen sein darf. Das wird bevorzugt und sofort abgedeckt – auch schon, während es jemand tippt, und egal ob +49 oder 0170. Mehrere Einträge: einer pro Zeile." />
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Person" />
+                            <TextBlock Text="Vor- und Nachname" FontWeight="SemiBold" Margin="0,12,0,2" />
+                            <TextBlock Style="{StaticResource Sub}" FontSize="12.5" Text="Auch Namen von Familie oder Partner. Vor- und Nachname werden auch einzeln erkannt." Margin="0,0,0,6" />
+                            <TextBox x:Name="MyNames" AcceptsReturn="True" MinHeight="38" TextChanged="OnMyDataChanged" LostFocus="OnMyDataCommit" />
+                            <TextBlock Text="Benutzernamen und Spitznamen" FontWeight="SemiBold" Margin="0,12,0,2" />
+                            <TextBlock Style="{StaticResource Sub}" FontSize="12.5" Text="Gamertags, Discord-, Steam-, Instagram-Namen …" Margin="0,0,0,6" />
+                            <TextBox x:Name="MyUsernames" AcceptsReturn="True" MinHeight="38" TextChanged="OnMyDataChanged" LostFocus="OnMyDataCommit" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Kontakt" />
+                            <TextBlock Text="Telefonnummern" FontWeight="SemiBold" Margin="0,12,0,2" />
+                            <TextBlock Style="{StaticResource Sub}" FontSize="12.5" Text="Schreibweise egal: 0170 1234567, +49 170 1234567, 0170/1234567 …" Margin="0,0,0,6" />
+                            <TextBox x:Name="MyPhones" AcceptsReturn="True" MinHeight="38" TextChanged="OnMyDataChanged" LostFocus="OnMyDataCommit" />
+                            <TextBlock Text="E-Mail-Adressen" FontWeight="SemiBold" Margin="0,12,0,2" />
+                            <TextBlock Style="{StaticResource Sub}" FontSize="12.5" Text="Der Teil vor dem @ wird auch allein erkannt." Margin="0,0,0,6" />
+                            <TextBox x:Name="MyEmails" AcceptsReturn="True" MinHeight="38" TextChanged="OnMyDataChanged" LostFocus="OnMyDataCommit" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Adresse" />
+                            <TextBlock Text="Straße und Hausnummer" FontWeight="SemiBold" Margin="0,12,0,2" />
+                            <TextBlock Style="{StaticResource Sub}" FontSize="12.5" Text="z. B. Lindenstraße 12" Margin="0,0,0,6" />
+                            <TextBox x:Name="MyAddresses" AcceptsReturn="True" MinHeight="38" TextChanged="OnMyDataChanged" LostFocus="OnMyDataCommit" />
+                            <TextBlock Text="PLZ und Ort" FontWeight="SemiBold" Margin="0,12,0,2" />
+                            <TextBlock Style="{StaticResource Sub}" FontSize="12.5" Text="z. B. 12345 Musterstadt" Margin="0,0,0,6" />
+                            <TextBox x:Name="MyPlaces" AcceptsReturn="True" MinHeight="38" TextChanged="OnMyDataChanged" LostFocus="OnMyDataCommit" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource H2}" Text="Sonstiges" />
+                            <TextBlock Text="Alles andere" FontWeight="SemiBold" Margin="0,12,0,2" />
+                            <TextBlock Style="{StaticResource Sub}" FontSize="12.5" Text="Schule, Arbeitgeber, Kennzeichen, Name vom Haustier …" Margin="0,0,0,6" />
+                            <TextBox x:Name="MyOther" AcceptsReturn="True" MinHeight="38" TextChanged="OnMyDataChanged" LostFocus="OnMyDataCommit" />
+                            <TextBlock Style="{StaticResource Sub}" FontSize="12" Margin="0,14,0,0" TextWrapping="Wrap"
+                                       Text="Bleibt nur auf deinem PC (in den Einstellungen der App) und wird nirgendwohin geschickt." />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
                 <!-- ===== Apps & Websites ===== -->
                 <StackPanel x:Name="PageTriggers" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource H1}" Text="Apps &amp; Websites" />
@@ -232,14 +285,6 @@
                     <TextBlock Style="{StaticResource Sub}" FontSize="14" Margin="0,6,0,18" Text="Alles ist schon eingeschaltet. Schalte nur aus, was dich stört." />
                     <Border Style="{StaticResource CardBox}">
                         <UniformGrid x:Name="CategoryGrid" Columns="2" />
-                    </Border>
-                    <Border Style="{StaticResource CardBox}">
-                        <StackPanel>
-                            <TextBlock Style="{StaticResource H2}" Text="Deine eigenen Begriffe" />
-                            <TextBlock Style="{StaticResource Sub}" Margin="0,0,0,12"
-                                       Text="Dein echter Name, deine Adresse, Benutzernamen, Namen von Familie oder Firma – einer pro Zeile. Groß- und Kleinschreibung ist egal." />
-                            <TextBox x:Name="CustomTerms" AcceptsReturn="True" MinHeight="110" VerticalScrollBarVisibility="Auto" LostFocus="OnTextChangedCommit" />
-                        </StackPanel>
                     </Border>
                 </StackPanel>
 

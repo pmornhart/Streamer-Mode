@@ -27,7 +27,7 @@ public static class SensitiveCategoryText
         SensitiveCategory.PostalCodeCity => "Postleitzahl + Ort",
         SensitiveCategory.Secret => "Passwörter, API-Schlüssel, Tokens",
         SensitiveCategory.LabeledValue => "Werte hinter „Passwort:“, „PIN:“, „Telefon:“ usw.",
-        SensitiveCategory.CustomTerm => "Eigene Begriffe (Name, Adresse …)",
+        SensitiveCategory.CustomTerm => "Deine Daten",
         _ => c.ToString(),
     };
 }

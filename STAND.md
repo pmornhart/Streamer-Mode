@@ -1,10 +1,11 @@
 # Stand
 
-**Version 1.3.0**
+**Version 1.4.0**
 
 ## Fertig
 - Erkennung von E-Mail, Telefon, IBAN, Kreditkarte, IP, Adresse, PLZ/Ort, Schlüsseln/Tokens, Stream-Keys, beschrifteten Werten, eigenen Begriffen
 - Schneller Scan: Takt 50 ms, nur geänderte Bildschirmstreifen werden gelesen, große Änderungen in Stücken parallel (bis 4 Erkenner), Blitz-Durchgang ohne Vergrößerung bei großen Änderungen und genaues Nachlesen im nächsten ruhigen Takt, sofortiger Scan bei Fensterwechsel
+- Meine Daten (eigene Seite): Namen, Benutzernamen, Telefon, E-Mail, Straße, PLZ/Ort, Sonstiges. Immer aktiv. Erkennt Tipp-Anfänge am Zeilenende (ab 4 Zeichen und halber Wortlänge), Nummern in jeder Schreibweise (+49/0049/0, ab 5 Ziffern beim Tippen), Namensteile einzeln, Lesefehler (1 Buchstabe, rn/m, i/l). Alte „eigene Begriffe“ landen unter Sonstiges
 - Wo schwärzen: nur OBS (Masken-Szene), ganzer Bildschirm (Overlay) oder beides; ohne OBS automatisch Bildschirm
 - Durchblitz-Schutz: optionaler Render-Delay-Filter auf der Bildschirmaufnahme in OBS
 - Auslöser: Apps (Liste mit Icons aus Startmenü + laufenden Programmen), Websites (Adressleiste per UI Automation oder Fenstertitel), OBS Stream/Aufnahme/geöffnet

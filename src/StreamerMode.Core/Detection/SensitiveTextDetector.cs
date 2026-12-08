@@ -85,21 +85,18 @@ public sealed class SensitiveTextDetector
         Opts | RegexOptions.IgnoreCase, Timeout);
 
     private readonly HashSet<SensitiveCategory> _enabled;
-    private readonly List<Regex> _customTerms = new();
+    private readonly PersonalDataMatcher _personal;
 
-    public SensitiveTextDetector(IEnumerable<SensitiveCategory>? enabled = null, IEnumerable<string>? customTerms = null)
+    /// <param name="personal">Deine eigenen Daten – werden immer gesucht, unabhängig von den Schaltern.</param>
+    public SensitiveTextDetector(IEnumerable<SensitiveCategory>? enabled = null, Settings.PersonalData? personal = null)
     {
         _enabled = new HashSet<SensitiveCategory>(enabled ?? Enum.GetValues<SensitiveCategory>());
-        foreach (var term in customTerms ?? Array.Empty<string>())
-        {
-            var t = term.Trim();
-            if (t.Length < 2) continue;
-            // Leerzeichen und Bindestriche flexibel, weil die Texterkennung sie mal weglässt, mal einfügt.
-            var parts = Regex.Split(t, @"[\s\-]+").Where(p => p.Length > 0).Select(Regex.Escape);
-            var pattern = string.Join(@"[\s\-]*", parts);
-            _customTerms.Add(new Regex(pattern, Opts | RegexOptions.IgnoreCase, Timeout));
-        }
+        _personal = new PersonalDataMatcher(personal);
     }
+
+    /// <summary>Kurzform für Tests und Altdaten: Begriffe landen unter „Sonstiges“.</summary>
+    public SensitiveTextDetector(IEnumerable<string> customTerms, IEnumerable<SensitiveCategory>? enabled = null)
+        : this(enabled, new Settings.PersonalData { Other = customTerms.ToList() }) { }
 
     public bool IsEnabled(SensitiveCategory c) => _enabled.Contains(c);
 
@@ -143,8 +140,7 @@ public sealed class SensitiveTextDetector
             AddAll(LabeledTokenRx, SensitiveCategory.LabeledValue, group: "v");
             AddAll(LabeledLineRx, SensitiveCategory.LabeledValue, group: "v");
         }
-        if (IsEnabled(SensitiveCategory.CustomTerm))
-            foreach (var rx in _customTerms) AddAll(rx, SensitiveCategory.CustomTerm);
+        found.AddRange(_personal.Find(text));
 
         return found;
     }

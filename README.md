@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white" alt="Windows 10 | 11">
-  <img src="https://img.shields.io/badge/Version-1.3.0-E5383B" alt="Version 1.3.0">
+  <img src="https://img.shields.io/badge/Version-1.4.0-E5383B" alt="Version 1.4.0">
   <img src="https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet&logoColor=white" alt=".NET 8">
   <img src="https://img.shields.io/badge/OBS-28%2B-302E31?logo=obsstudio&logoColor=white" alt="OBS 28+">
   <img src="https://img.shields.io/badge/Lizenz-privat-555" alt="Lizenz privat">
@@ -19,6 +19,7 @@ Telefonnummern, Adressen, E-Mails, Passwörter, Stream-Keys und alles, was du se
 
 | | |
 |---|---|
+| 🪪 **Meine Daten** | Trag Name, Nummer, E-Mail, Adresse und Benutzernamen ein – das wird sofort abgedeckt, sogar schon beim Tippen, egal ob +49 oder 0170, und auch wenn die Texterkennung sich um einen Buchstaben vertut. |
 | 📊 **Dashboard** | Auf einen Blick: wie oft heute abgedeckt wurde, was gefunden wurde, wie schnell und wie lange der Modus an war – nur Arten, nie Inhalte. |
 | 🙈 **Du siehst alles, die Zuschauer nicht** | Über OBS werden die Balken nur ins Stream-Bild gelegt. Dein Bildschirm bleibt normal. |
 | 🖥️ **Auch für Discord, Zoom & Co.** | Auf Wunsch schwärzt Streamer Mode direkt auf dem Bildschirm – das funktioniert mit jeder App. |
@@ -32,7 +33,7 @@ Telefonnummern, Adressen, E-Mails, Passwörter, Stream-Keys und alles, was du se
 
 **Erkennt automatisch:** E-Mail-Adressen · Telefonnummern · IBAN · Kreditkarten · IP-Adressen · Straße und Hausnummer ·
 PLZ und Ort · Passwörter, API-Schlüssel und Tokens · Twitch- und YouTube-Stream-Keys · alles hinter „Passwort:“, „PIN:“,
-„Telefon:“ … · **deine eigenen Begriffe** (Name, Adresse, Familie …).
+„Telefon:“ … · **deine eigenen Daten** (Seite „Meine Daten“).
 
 ## 🚀 Installation
 
@@ -109,7 +110,7 @@ Ein neues Release entsteht automatisch, wenn ein Tag `v1.2.3` gepusht wird (GitH
 |---|---|
 | `src/StreamerMode.Core` | Erkennung, Auslöser-Logik, OBS-Protokoll – plattformunabhängig und getestet |
 | `src/StreamerMode.App` | Windows-App (WPF): Oberfläche, Texterkennung, Overlay, OBS-Masken, Updates |
-| `tests/StreamerMode.Tests` | 82 automatische Tests (Erkennung, OBS-Umrechnung, Websites, Auslöser) |
+| `tests/StreamerMode.Tests` | 103 automatische Tests (Erkennung, OBS-Umrechnung, Websites, Auslöser) |
 
 ---
 

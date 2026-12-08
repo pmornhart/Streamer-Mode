@@ -42,7 +42,11 @@ public sealed class StreamerSettings
     public RedactionTarget Target { get; set; } = RedactionTarget.Screen;
 
     public List<SensitiveCategory> EnabledCategories { get; set; } = Enum.GetValues<SensitiveCategory>().ToList();
-    public List<string> CustomTerms { get; set; } = new();
+    /// <summary>Alt (bis 1.3): wird beim Laden in <see cref="MyData"/> („Sonstiges“) übernommen.</summary>
+    public List<string>? CustomTerms { get; set; }
+
+    /// <summary>Deine eigenen Daten – werden sofort erkannt, auch schon beim Tippen.</summary>
+    public PersonalData MyData { get; set; } = new();
 
     public List<TriggerEntry> Triggers { get; set; } = DefaultTriggers();
 
@@ -109,8 +113,25 @@ public sealed class StreamerSettings
             }
         }
         TriggerProcesses = null;
+        if (CustomTerms is { Count: > 0 } terms)
+            foreach (var t in terms.Where(t => !MyData.Other.Contains(t))) MyData.Other.Add(t);
+        CustomTerms = null;
         if (ScanIntervalMs > 100) ScanIntervalMs = 50; // alte, langsamere Voreinstellungen (400, 150 ms)
     }
+}
+
+/// <summary>Was du selbst einträgst. Je Feld mehrere Werte möglich (einer pro Zeile).</summary>
+public sealed class PersonalData
+{
+    public List<string> Names { get; set; } = new();
+    public List<string> Usernames { get; set; } = new();
+    public List<string> Phones { get; set; } = new();
+    public List<string> Emails { get; set; } = new();
+    public List<string> Addresses { get; set; } = new();
+    public List<string> Places { get; set; } = new();
+    public List<string> Other { get; set; } = new();
+
+    public int Count => Names.Count + Usernames.Count + Phones.Count + Emails.Count + Addresses.Count + Places.Count + Other.Count;
 }
 
 public sealed class NotificationRestoreState

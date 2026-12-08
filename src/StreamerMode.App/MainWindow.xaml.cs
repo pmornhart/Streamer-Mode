@@ -37,7 +37,7 @@ public partial class MainWindow : Window
         VersionText.Text = "Version " + UpdateService.Current;
         TriggerList.ItemsSource = _rows;
 
-        foreach (var c in Enum.GetValues<SensitiveCategory>())
+        foreach (var c in Enum.GetValues<SensitiveCategory>().Where(c => c != SensitiveCategory.CustomTerm))
         {
             var cb = new CheckBox { Style = (Style)FindResource("Switch"), Content = c.DisplayName(), Margin = new Thickness(0, 6, 24, 6) };
             cb.Click += OnCommit;
@@ -86,7 +86,8 @@ public partial class MainWindow : Window
     {
         _loading = true;
         foreach (var (c, cb) in _categories) cb.IsChecked = S.EnabledCategories.Contains(c);
-        CustomTerms.Text = string.Join(Environment.NewLine, S.CustomTerms);
+        var d = S.MyData;
+        foreach (var (box, list) in MyFields(d)) box.Text = string.Join(Environment.NewLine, list);
         ObsEnabled.IsChecked = S.ObsEnabled;
         ObsHost.Text = S.ObsHost;
         ObsPort.Text = S.ObsPort.ToString(CultureInfo.InvariantCulture);
@@ -129,7 +130,6 @@ public partial class MainWindow : Window
     {
         if (_loading) return;
         S.EnabledCategories = _categories.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key).ToList();
-        S.CustomTerms = CustomTerms.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Distinct().ToList();
         S.SuppressNotifications = SuppressNotifications.IsChecked == true;
         S.StartWithWindows = Autostart.IsChecked == true;
         S.StartMinimized = StartMinimized.IsChecked == true;
@@ -150,6 +150,40 @@ public partial class MainWindow : Window
         S.ObsActivateOnStream = ObsOnStream.IsChecked == true;
         S.ObsActivateOnRecord = ObsOnRecord.IsChecked == true;
         S.ObsActivateWhenRunning = ObsWhenRunning.IsChecked == true;
+        Commit();
+    }
+
+    private (TextBox Box, List<string> List)[] MyFields(PersonalData d) => new[]
+    {
+        (MyNames, d.Names), (MyUsernames, d.Usernames), (MyPhones, d.Phones), (MyEmails, d.Emails),
+        (MyAddresses, d.Addresses), (MyPlaces, d.Places), (MyOther, d.Other),
+    };
+
+    private System.Windows.Threading.DispatcherTimer? _myDataTimer;
+
+    /// <summary>Beim Tippen kurz abwarten, dann sofort übernehmen – so wirkt es, ohne das Feld verlassen zu müssen.</summary>
+    private void OnMyDataChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_loading) return;
+        _myDataTimer ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(600),
+            System.Windows.Threading.DispatcherPriority.Background, (_, _) => { _myDataTimer!.Stop(); SaveMyData(); }, Dispatcher);
+        _myDataTimer.Stop();
+        _myDataTimer.Start();
+    }
+
+    private void OnMyDataCommit(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _myDataTimer?.Stop();
+        SaveMyData();
+    }
+
+    private void SaveMyData()
+    {
+        var d = new PersonalData();
+        foreach (var (box, list) in MyFields(d))
+            list.AddRange(box.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Distinct());
+        S.MyData = d;
         Commit();
     }
 
@@ -255,7 +289,7 @@ public partial class MainWindow : Window
     private void OnNav(object sender, RoutedEventArgs e)
     {
         if (PageStart == null || sender is not RadioButton { Tag: string page }) return;
-        foreach (var p in new FrameworkElement[] { PageStart, PageTriggers, PageWhat, PageObs, PageSettings })
+        foreach (var p in new FrameworkElement[] { PageStart, PageMine, PageTriggers, PageWhat, PageObs, PageSettings })
             p.Visibility = p.Name == page ? Visibility.Visible : Visibility.Collapsed;
         Scroller.ScrollToTop();
     }
@@ -307,6 +341,8 @@ public partial class MainWindow : Window
         if (!string.IsNullOrEmpty(S.Hotkey)) AddChip("Tastenkürzel " + S.Hotkey.Replace("Ctrl", "Strg").Replace("Shift", "Umschalt"), "Muted");
         if (S.ObsEnabled) AddChip(AppRef.ObsConnected ? "OBS verbunden" : "OBS nicht verbunden", AppRef.ObsConnected ? "Ok" : "Warn");
         if (active && S.SuppressNotifications) AddChip("Benachrichtigungen stumm", "Ok");
+        AddChip(S.MyData.Count == 0 ? "Meine Daten noch leer – bitte eintragen" : $"{S.MyData.Count} eigene Daten geschützt",
+            S.MyData.Count == 0 ? "Warn" : "Ok");
 
         ObsStatus.Text = AppRef.ObsStatus;
         ObsDot.Fill = (Brush)FindResource(AppRef.ObsConnected ? "Ok" : S.ObsEnabled ? "Warn" : "Muted");

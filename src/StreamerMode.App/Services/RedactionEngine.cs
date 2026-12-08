@@ -62,7 +62,7 @@ public sealed class RedactionEngine : IDisposable
     }
 
     private static RedactionMapper BuildMapper(StreamerSettings s) =>
-        new(new SensitiveTextDetector(s.EnabledCategories, s.CustomTerms));
+        new(new SensitiveTextDetector(s.EnabledCategories, s.MyData));
 
     /// <summary>Sofort neu lesen (z. B. nach einem Fensterwechsel), statt auf den nächsten Takt zu warten.</summary>
     public void Wake()
