@@ -18,6 +18,8 @@
 - Dashboard auf der Startseite: heute abgedeckt, gerade abgedeckt, Reaktionszeit, aktive Zeit, Funde nach Art, letzte Ereignisse (nur Arten, nichts gespeichert)
 - Öffnen: Doppelklick zeigt immer das Fenster, zweiter Start holt das laufende Fenster nach vorn, Verknüpfung im Startmenü (immer) und auf dem Desktop (erster Start oder per Knopf)
 - App-Icon, Banner, README mit echten Fotos (Workflow „Fotos“ startet die App auf Windows mit --screenshots und fotografiert die Schwärzung in Notepad)
+- Overlay-Balken werden auf manchen Windows mitfotografiert (Windows Server 2025 nachgewiesen): unter den eigenen Balken wird der Inhalt per PrintWindow(PW_RENDERFULLCONTENT) vom Fenster darunter geholt
+- Diagnose: --ocr-dump <datei> (nur Fehlersuche), Masken-Seite /state
 - Ziffern-Lesefehler (I/l/| → 1, O/o → 0) werden für Nummern zurückgerechnet
 - Update-Funktion (GitHub-Releases, privat über gh/GCM-Token), Update.cmd
 - GitHub Actions: Tests bei Push; „Download bauen“ legt bei jedem Push auf main die App als Artifact ab; Release-Build bei Tag v* (Tag-Push aus der Cloud-Sitzung ist gesperrt)
@@ -25,6 +27,7 @@
 ## Offen / zu prüfen
 - Auf Windows Server 2025 (GitHub Actions) läuft die App: Seiten, Overlay und Erkennung von Name/Nummer/E-Mail/Adresse funktionieren. Rückmeldung von Philip auf seinem PC steht noch aus.
 - OBS-Masken mit echtem OBS testen (Zuordnung Bildschirmaufnahme ↔ Monitor erfolgt über die Größe)
+- Windows-OCR (en-US, Server 2025) liest die Notepad-Zeile „Kreditkarte: 4111 1111 1111 1111“ gar nicht – Erkennung selbst klappt im Test. Auf Philips PC prüfen
 - Meld-Anbindung und Browser-Ebene mit echtem Meld Studio testen (Protokoll nach Doku, nicht gegen echtes Meld geprüft; Fernsteuerung evtl. in Meld erlauben)
 - Prozessnamen von Meld Studio & Co. auf echtem Windows prüfen (geraten: MeldStudio.exe usw.)
 - Tempo und CPU-Last auf echtem Windows messen (Takt 50 ms, parallele Erkennung)
