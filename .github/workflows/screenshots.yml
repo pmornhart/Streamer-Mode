@@ -96,7 +96,12 @@ jobs:
           $bmp.Save("$PWD\fotos\90-bildschirm.png", [System.Drawing.Imaging.ImageFormat]::Png)
           # Fenster zu: die Balken müssen gleich mit verschwinden
           $np.Kill()
-          Start-Sleep -Milliseconds 800
+          Start-Sleep -Milliseconds 300
+          $bmp3 = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g3 = [System.Drawing.Graphics]::FromImage($bmp3)
+          $hdc3 = $g3.GetHdc(); [Shot]::Copy($hdc3, $b.X, $b.Y, $b.Width, $b.Height); $g3.ReleaseHdc($hdc3); $g3.Dispose()
+          $bmp3.Save("$PWD\\fotos\\91a-nach-0.3s-geschlossen.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          Start-Sleep -Milliseconds 500
           $bmp2 = New-Object System.Drawing.Bitmap $b.Width, $b.Height
           $g2 = [System.Drawing.Graphics]::FromImage($bmp2)
           $hdc2 = $g2.GetHdc(); [Shot]::Copy($hdc2, $b.X, $b.Y, $b.Width, $b.Height); $g2.ReleaseHdc($hdc2); $g2.Dispose()

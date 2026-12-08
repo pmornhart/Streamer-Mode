@@ -27,8 +27,10 @@ public sealed class RedactionEngine : IDisposable
     /// <summary>Aktuelle Overlay-Balken eines Monitors (für die Fehlersuche).</summary>
     public IReadOnlyList<PixelRect>? OverlayBars(string monitorId) => _overlayBars.GetValueOrDefault(monitorId);
     private readonly Dictionary<string, OverlayWindow> _overlays = new();
-    private readonly SemaphoreSlim _wake = new(0, 1);
-    private readonly SemaphoreSlim _scanLock = new(1, 1);
+    private readonly object _publishLock = new();
+    /// <summary>Letzter Stand je Monitor: Lage und Balken.</summary>
+    private readonly ConcurrentDictionary<string, (Drawing.Rectangle Bounds, IReadOnlyList<PixelRect> Regions)> _latest = new();
+    private volatile TaskCompletionSource _wakeSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private ScreenOcr? _ocr;
     private StreamerSettings _settings;
     private RedactionMapper _mapper;
@@ -74,7 +76,7 @@ public sealed class RedactionEngine : IDisposable
     /// <summary>Sofort neu lesen (z. B. nach einem Fensterwechsel), statt auf den nächsten Takt zu warten.</summary>
     public void Wake()
     {
-        if (_wake.CurrentCount == 0) { try { _wake.Release(); } catch (SemaphoreFullException) { } }
+        Interlocked.Exchange(ref _wakeSignal, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
     }
 
     public void Start()
@@ -87,6 +89,7 @@ public sealed class RedactionEngine : IDisposable
         var token = _cts.Token;
         _trackers = new();
         var trackers = _trackers;
+        _latest.Clear();
         _ocr?.ClearCache();
 
         if (_ocr == null)
@@ -98,7 +101,7 @@ public sealed class RedactionEngine : IDisposable
         {
             if (_settings.CoverScreenUntilFirstScan && _settings.Target != RedactionTarget.Obs)
                 _ui.Invoke(() => { SyncOverlays(true); foreach (var o in _overlays.Values) o.SetCoverAll(true); });
-            _ = Task.Run(() => LoopAsync(trackers, token));
+            _ = Task.Run(() => SuperviseAsync(trackers, token));
         }
         _ui.Invoke(() =>
         {
@@ -123,72 +126,121 @@ public sealed class RedactionEngine : IDisposable
         _obs()?.ClearMasks();
         _maskPage()?.Update(EmptyPageJson());
         _overlayBars.Clear();
+        _latest.Clear();
         Stats.CurrentBars = 0;
         Output = "";
         StatusChanged?.Invoke();
         Log.Write("Schwärzung beendet");
     }
 
-    private async Task LoopAsync(ConcurrentDictionary<string, RegionTracker> trackers, CancellationToken ct)
+    /// <summary>Startet für jeden Monitor eine eigene Schleife (auch für später angeschlossene).</summary>
+    private async Task SuperviseAsync(ConcurrentDictionary<string, RegionTracker> trackers, CancellationToken ct)
+    {
+        var running = new Dictionary<string, Task>();
+        while (!ct.IsCancellationRequested)
+        {
+            foreach (var screen in WinForms.Screen.AllScreens)
+            {
+                string id = screen.DeviceName;
+                if (!running.TryGetValue(id, out var task) || task.IsCompleted)
+                    running[id] = Task.Run(() => MonitorLoopAsync(id, trackers, ct));
+            }
+            try { await Task.Delay(1000, ct); } catch (OperationCanceledException) { break; }
+        }
+    }
+
+    /// <summary>
+    /// Liest einen Monitor in Dauerschleife. Jeder Monitor läuft für sich: Ein Spiel oder Video auf dem einen
+    /// bremst die Erkennung auf dem anderen nicht. Solange sich etwas tut, wird ohne Pause weitergelesen.
+    /// </summary>
+    private async Task MonitorLoopAsync(string id, ConcurrentDictionary<string, RegionTracker> trackers, CancellationToken ct)
     {
         bool first = true;
         var lastFull = DateTime.UtcNow;
-        var found = new Dictionary<string, List<PixelRect>>();
+        var lastChange = DateTime.MinValue;
+        var lastPublish = DateTime.MinValue;
+        List<PixelRect>? found = null;
+        List<PixelRect>? published = null;
         var counter = new FindingCounter();
+        var ocr = _ocr!;
 
         while (!ct.IsCancellationRequested)
         {
-            try { await _scanLock.WaitAsync(ct); } catch (OperationCanceledException) { break; }
+            var wake = _wakeSignal.Task;
+            bool changed = false;
             try
             {
-                if (DateTime.UtcNow - lastFull > FullRefresh) { _ocr!.ClearCache(); lastFull = DateTime.UtcNow; }
-
-                var screens = WinForms.Screen.AllScreens;
-                var covers = _windows()?.Covers ?? Array.Empty<CoverWindow>();
-                var perMonitor = new Dictionary<Drawing.Rectangle, IReadOnlyList<PixelRect>>();
-                var perId = new Dictionary<string, IReadOnlyList<PixelRect>>();
-
-                foreach (var screen in screens)
+                var screen = WinForms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == id);
+                if (screen == null)
                 {
-                    if (ct.IsCancellationRequested) break;
-                    var watch = System.Diagnostics.Stopwatch.StartNew();
-                    var (lines, changed, exact) = await _ocr!.ReadAsync(screen.DeviceName, screen.Bounds, _settings.OcrScale,
-                        _overlayBars.TryGetValue(screen.DeviceName, out var bars) ? bars : null);
-                    if (changed || !found.ContainsKey(screen.DeviceName))
-                    {
-                        var matches = _mapper.FindMatches(lines);
-                        found[screen.DeviceName] = RedactionMapper.MergeOverlapping(matches.Select(m => m.Rect).ToList())
-                            .Select(r => r.Inflate(_settings.PaddingPx)).ToList();
-                        Stats.AddFindings(counter.NewOnes(screen.DeviceName, matches));
-                    }
-                    if (changed) Stats.AddScanTime(watch.Elapsed.TotalMilliseconds);
+                    // Monitor abgezogen
+                    _latest.TryRemove(id, out _);
+                    _overlayBars.TryRemove(id, out _);
+                    Publish(null, ct);
+                    return;
+                }
+                if (DateTime.UtcNow - lastFull > FullRefresh) { ocr.ClearCache(id); lastFull = DateTime.UtcNow; }
 
-                    var tracker = trackers.GetOrAdd(screen.DeviceName, _ => new RegionTracker(TimeSpan.FromMilliseconds(_settings.HoldMs)));
-                    var regions = tracker.Update(found[screen.DeviceName], DateTime.UtcNow, allowRemoval: exact).ToList();
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                bool exact;
+                List<OcrLine> lines;
+                (lines, changed, exact) = await ocr.ReadAsync(id, screen.Bounds, _settings.OcrScale,
+                    _overlayBars.TryGetValue(id, out var bars) ? bars : null);
+                if (changed || found == null)
+                {
+                    var matches = _mapper.FindMatches(lines);
+                    found = RedactionMapper.MergeOverlapping(matches.Select(m => m.Rect).ToList())
+                        .Select(r => r.Inflate(_settings.PaddingPx)).ToList();
+                    Stats.AddFindings(counter.NewOnes(id, matches));
+                }
+                if (changed) Stats.AddScanTime(watch.Elapsed.TotalMilliseconds);
 
-                    // Fenster, die komplett abgedeckt werden sollen (z. B. Banking-Website)
-                    foreach (var c in covers)
-                    {
-                        var inter = Drawing.Rectangle.Intersect(c.Bounds, screen.Bounds);
-                        if (inter.Width > 0 && inter.Height > 0)
-                            regions.Add(new PixelRect(inter.X - screen.Bounds.X, inter.Y - screen.Bounds.Y, inter.Width, inter.Height));
-                    }
-                    perMonitor[screen.Bounds] = regions;
-                    perId[screen.DeviceName] = regions;
+                var tracker = trackers.GetOrAdd(id, _ => new RegionTracker(TimeSpan.FromMilliseconds(_settings.HoldMs)));
+                var regions = tracker.Update(found, DateTime.UtcNow, allowRemoval: exact,
+                    look: changed ? r => LookUnder(ocr, id, r) : null).ToList();
+
+                // Fenster, die komplett abgedeckt werden sollen (z. B. Banking-Website)
+                foreach (var c in _windows()?.Covers ?? Array.Empty<CoverWindow>())
+                {
+                    var inter = Drawing.Rectangle.Intersect(c.Bounds, screen.Bounds);
+                    if (inter.Width > 0 && inter.Height > 0)
+                        regions.Add(new PixelRect(inter.X - screen.Bounds.X, inter.Y - screen.Bounds.Y, inter.Width, inter.Height));
                 }
 
                 if (ct.IsCancellationRequested) break;
-                Stats.CurrentBars = perId.Values.Sum(r => r.Count);
-                Publish(perMonitor, perId, first, ct);
-                first = false;
+                // Nur weitergeben, wenn sich etwas geändert hat (und ab und zu, falls z. B. OBS neu verbunden ist)
+                var now = DateTime.UtcNow;
+                if (first || published == null || !regions.SequenceEqual(published) || (now - lastPublish).TotalMilliseconds > 250)
+                {
+                    _latest[id] = (screen.Bounds, regions);
+                    Publish(first ? id : null, ct);
+                    published = regions;
+                    lastPublish = now;
+                    first = false;
+                }
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex) { Log.Write("Fehler beim Scannen: " + ex.GetType().Name + ": " + ex.Message); }
-            finally { _scanLock.Release(); }
 
-            try { await _wake.WaitAsync(Math.Max(30, _settings.ScanIntervalMs), ct); }
-            catch (OperationCanceledException) { break; }
+            // Tut sich gerade etwas: sofort weiterlesen. Kurz danach: sehr kurzer Takt. Sonst der normale Takt.
+            if (changed) lastChange = DateTime.UtcNow;
+            int wait = changed ? 4
+                : (DateTime.UtcNow - lastChange).TotalSeconds < 2 ? 16
+                : Math.Max(30, _settings.ScanIntervalMs);
+            await Task.WhenAny(wake, Task.Delay(wait, ct));
         }
+    }
+
+    /// <summary>Aussehen der Stelle unter einem Balken – null, wenn dort nur unser eigener Balken zu sehen ist.</summary>
+    private byte[]? LookUnder(ScreenOcr ocr, string id, PixelRect rect)
+    {
+        var look = ocr.Look(id, rect);
+        if (look == null) return null;
+        // Manche Windows-Versionen fotografieren unser Overlay mit. Zeigt die Stelle nur die Balkenfarbe,
+        // sagt das nichts über den Inhalt darunter – dann entscheidet die Haltezeit.
+        var c = ParseColor(_settings.BarColor);
+        int bar = (c.B + 2 * c.G + c.R) >> 2;
+        return look.All(v => Math.Abs(v - bar) <= 3) ? null : look;
     }
 
     private string EmptyPageJson() => Core.Stream.MaskPage.ToJson(Array.Empty<PixelRect>(), 1, 1, _settings.BarColor);
@@ -203,44 +255,54 @@ public sealed class RedactionEngine : IDisposable
         return Core.Stream.MaskPage.ToJson(regions, screen.Bounds.Width, screen.Bounds.Height, _settings.BarColor);
     }
 
-    /// <summary>Gibt die Stellen an OBS und/oder die Overlays weiter.</summary>
-    private void Publish(Dictionary<Drawing.Rectangle, IReadOnlyList<PixelRect>> perMonitor,
-        Dictionary<string, IReadOnlyList<PixelRect>> perId, bool first, CancellationToken ct)
+    /// <summary>Gibt die Stellen aller Monitore an OBS, die Browser-Ebene und/oder die Overlays weiter.</summary>
+    /// <param name="uncover">Monitor, dessen erster Scan fertig ist (die Voll-Abdeckung dort endet).</param>
+    private void Publish(string? uncover, CancellationToken ct)
     {
-        var target = _settings.Target;
-        var obs = _obs();
-        var page = _maskPage();
-        bool useObs = target != RedactionTarget.Screen && obs?.CanMask == true;
-        // Browser-Ebene in Meld Studio, Streamlabs & Co.: zählt, sobald mindestens eine verbunden ist
-        bool usePage = target != RedactionTarget.Screen && page?.ClientCount > 0;
-        bool inStream = useObs || usePage;
-        // Sicherheitsnetz: Ist „nur im Stream“ gewählt, aber nichts bereit, wird auf dem Bildschirm geschwärzt.
-        bool useOverlay = target != RedactionTarget.Obs || !inStream;
-
-        if (useObs) obs!.UpdateMasks(perMonitor);
-        else obs?.ClearMasks();
-        page?.Update(target != RedactionTarget.Screen ? PageJson(perId) : EmptyPageJson());
-        foreach (var (id, r) in perId) _overlayBars[id] = useOverlay ? r : Array.Empty<PixelRect>();
-
-        string where = useObs && usePage ? "im Stream (OBS und Browser-Ebene)" : useObs ? "im OBS-Bild" : "im Stream (Browser-Ebene)";
-        string output = inStream && useOverlay ? where + " und auf dem Bildschirm"
-            : inStream ? "nur " + where
-            : target == RedactionTarget.Obs ? "auf dem Bildschirm (Stream-Programm nicht bereit)"
-            : "auf dem Bildschirm";
-        bool outputChanged = output != Output;
-        Output = output;
-
-        _ui.BeginInvoke(() =>
+        lock (_publishLock)
         {
             if (ct.IsCancellationRequested) return;
-            SyncOverlays(useOverlay);
-            foreach (var (id, overlay) in _overlays)
+            var perMonitor = new Dictionary<Drawing.Rectangle, IReadOnlyList<PixelRect>>();
+            var perId = new Dictionary<string, IReadOnlyList<PixelRect>>();
+            foreach (var (id, entry) in _latest) { perMonitor[entry.Bounds] = entry.Regions; perId[id] = entry.Regions; }
+            Stats.CurrentBars = perId.Values.Sum(r => r.Count);
+
+            var target = _settings.Target;
+            var obs = _obs();
+            var page = _maskPage();
+            bool useObs = target != RedactionTarget.Screen && obs?.CanMask == true;
+            // Browser-Ebene in Meld Studio, Streamlabs & Co.: zählt, sobald mindestens eine verbunden ist
+            bool usePage = target != RedactionTarget.Screen && page?.ClientCount > 0;
+            bool inStream = useObs || usePage;
+            // Sicherheitsnetz: Ist „nur im Stream“ gewählt, aber nichts bereit, wird auf dem Bildschirm geschwärzt.
+            bool useOverlay = target != RedactionTarget.Obs || !inStream;
+
+            if (useObs) obs!.UpdateMasks(perMonitor);
+            else obs?.ClearMasks();
+            page?.Update(target != RedactionTarget.Screen ? PageJson(perId) : EmptyPageJson());
+            foreach (var (id, r) in perId) _overlayBars[id] = useOverlay ? r : Array.Empty<PixelRect>();
+
+            string where = useObs && usePage ? "im Stream (OBS und Browser-Ebene)" : useObs ? "im OBS-Bild" : "im Stream (Browser-Ebene)";
+            string output = inStream && useOverlay ? where + " und auf dem Bildschirm"
+                : inStream ? "nur " + where
+                : target == RedactionTarget.Obs ? "auf dem Bildschirm (Stream-Programm nicht bereit)"
+                : "auf dem Bildschirm";
+            bool outputChanged = output != Output;
+            Output = output;
+
+            // Vorrang vor allem anderen in der Oberfläche: Balken sollen im selben Bild erscheinen und gehen
+            _ui.BeginInvoke(DispatcherPriority.Send, () =>
             {
-                if (first) overlay.SetCoverAll(false);
-                overlay.SetRegions(perId.TryGetValue(id, out var r) ? r : Array.Empty<PixelRect>());
-            }
-            if (outputChanged) StatusChanged?.Invoke();
-        });
+                if (ct.IsCancellationRequested) return;
+                SyncOverlays(useOverlay);
+                foreach (var (id, overlay) in _overlays)
+                {
+                    if (id == uncover) overlay.SetCoverAll(false);
+                    overlay.SetRegions(perId.TryGetValue(id, out var r) ? r : Array.Empty<PixelRect>());
+                }
+                if (outputChanged) StatusChanged?.Invoke();
+            });
+        }
     }
 
     /// <summary>Overlay-Fenster je Monitor anlegen oder entfernen (nur auf dem UI-Thread).</summary>

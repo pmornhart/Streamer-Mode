@@ -144,4 +144,43 @@ public class RegionTrackerHoldTests
         Assert.Single(t.Update(Array.Empty<StreamerMode.Core.Detection.PixelRect>(), t0.AddMilliseconds(800)));
         Assert.Empty(t.Update(Array.Empty<StreamerMode.Core.Detection.PixelRect>(), t0.AddMilliseconds(1100)));
     }
+
+    [Fact]
+    public void Anderer_Inhalt_unter_dem_Balken_entfernt_ihn_sofort()
+    {
+        var t = new StreamerMode.Core.Detection.RegionTracker(TimeSpan.FromMilliseconds(250));
+        var r = new StreamerMode.Core.Detection.PixelRect(10, 10, 100, 20);
+        var none = Array.Empty<StreamerMode.Core.Detection.PixelRect>();
+        var text = Enumerable.Repeat((byte)200, 36).ToArray();
+        var blank = Enumerable.Repeat((byte)255, 36).ToArray();
+        var t0 = DateTime.UtcNow;
+        t.Update(new[] { r }, t0, look: _ => text);
+        // sogar nach einem groben Durchgang: der Inhalt ist ein anderer
+        Assert.Empty(t.Update(none, t0.AddMilliseconds(20), allowRemoval: false, look: _ => blank));
+    }
+
+    [Fact]
+    public void Fast_gleicher_Inhalt_haelt_den_Balken_kurz()
+    {
+        var t = new StreamerMode.Core.Detection.RegionTracker(TimeSpan.FromMilliseconds(250));
+        var r = new StreamerMode.Core.Detection.PixelRect(10, 10, 100, 20);
+        var none = Array.Empty<StreamerMode.Core.Detection.PixelRect>();
+        var text = Enumerable.Repeat((byte)200, 36).ToArray();
+        var cursor = (byte[])text.Clone(); cursor[5] = 120; // nur der Cursor blinkt
+        var t0 = DateTime.UtcNow;
+        t.Update(new[] { r }, t0, look: _ => text);
+        Assert.Single(t.Update(none, t0.AddMilliseconds(100), look: _ => cursor));
+        Assert.Empty(t.Update(none, t0.AddMilliseconds(300), look: _ => cursor));
+    }
+
+    [Fact]
+    public void Unbekanntes_Aussehen_faellt_auf_die_Haltezeit_zurueck()
+    {
+        var t = new StreamerMode.Core.Detection.RegionTracker(TimeSpan.FromMilliseconds(250));
+        var r = new StreamerMode.Core.Detection.PixelRect(10, 10, 100, 20);
+        var none = Array.Empty<StreamerMode.Core.Detection.PixelRect>();
+        var t0 = DateTime.UtcNow;
+        t.Update(new[] { r }, t0, look: _ => new byte[36]);
+        Assert.Single(t.Update(none, t0.AddMilliseconds(100), look: _ => null));
+    }
 }

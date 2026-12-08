@@ -29,7 +29,9 @@ public sealed class ScreenOcr
     /// <summary>Überlappung, damit keine Textzeile an einer Stückgrenze verloren geht.</summary>
     private const int ChunkOverlap = BandHeight;
 
-    private readonly OcrEngine[] _engines;
+    /// <summary>Erkenner zum Ausleihen: mehrere Monitore und Stücke lesen gleichzeitig, jeder Erkenner aber nur eins.</summary>
+    private readonly ConcurrentBag<OcrEngine> _engines;
+    private readonly SemaphoreSlim _free;
     private readonly ConcurrentDictionary<string, MonitorState> _state = new();
 
     private sealed class MonitorState
@@ -40,6 +42,7 @@ public sealed class ScreenOcr
         public Drawing.Bitmap? Shot;
         /// <summary>Bereiche, die im Blitz-Durchgang nur grob gelesen wurden und noch genau gelesen werden.</summary>
         public List<(int Y, int Height)> Refine = new();
+        public volatile bool ResetWanted;
     }
 
     public ScreenOcr()
@@ -57,8 +60,9 @@ public sealed class ScreenOcr
             try { if (OcrEngine.TryCreateFromLanguage(first.RecognizerLanguage) is { } e) list.Add(e); }
             catch { break; }
         }
-        _engines = list.ToArray();
-        Log.Write($"Texterkennung: {first.RecognizerLanguage.DisplayName}, {_engines.Length} parallel");
+        _engines = new ConcurrentBag<OcrEngine>(list);
+        _free = new SemaphoreSlim(list.Count, list.Count);
+        Log.Write($"Texterkennung: {first.RecognizerLanguage.DisplayName}, {list.Count} parallel");
     }
 
     private static OcrEngine? TryLang(string tag)
@@ -81,6 +85,7 @@ public sealed class ScreenOcr
         IReadOnlyList<PixelRect>? ownBars = null)
     {
         var st = _state.GetOrAdd(monitorId, _ => new MonitorState());
+        if (st.ResetWanted) { st.ResetWanted = false; st.Bands.Reset(); st.Refine = new(); }
         if (st.Size != bounds.Size || st.Shot == null)
         {
             st.Bands.Reset(); st.Lines = new(); st.Refine = new(); st.Size = bounds.Size;
@@ -172,9 +177,54 @@ public sealed class ScreenOcr
     private static List<(int Y, int Height)> RemoveCovered(List<(int Y, int Height)> refine, List<(int Y, int Height)> done) =>
         refine.Where(r => !done.Any(d => d.Y <= r.Y && d.Y + d.Height >= r.Y + r.Height)).ToList();
 
-    public void ClearCache()
+    /// <summary>Beim nächsten Lesen alles neu lesen (ein Monitor oder alle).</summary>
+    public void ClearCache(string? monitorId = null)
     {
-        foreach (var s in _state.Values) { s.Bands.Reset(); s.Refine = new(); }
+        foreach (var (id, s) in _state)
+            if (monitorId == null || id == monitorId) s.ResetWanted = true;
+    }
+
+    /// <summary>
+    /// Aussehen einer Stelle im zuletzt gelesenen Bild: mittlere Helligkeit in 12 × 3 Feldern.
+    /// Damit erkennt der <see cref="RegionTracker"/>, ob unter einem Balken noch derselbe Inhalt steht.
+    /// Nur aus der Schleife des jeweiligen Monitors aufrufen.
+    /// </summary>
+    public unsafe byte[]? Look(string monitorId, PixelRect rect)
+    {
+        const int Cols = 12, Rows = 3;
+        if (!_state.TryGetValue(monitorId, out var st) || st.Shot is not { } shot) return null;
+        var area = Drawing.Rectangle.Intersect(
+            Drawing.Rectangle.Round(new Drawing.RectangleF((float)rect.X, (float)rect.Y, (float)rect.Width, (float)rect.Height)),
+            new Drawing.Rectangle(0, 0, shot.Width, shot.Height));
+        if (area.Width < Cols || area.Height < Rows) return null;
+
+        var look = new byte[Cols * Rows];
+        var data = shot.LockBits(area, Imaging.ImageLockMode.ReadOnly, Imaging.PixelFormat.Format32bppArgb);
+        try
+        {
+            byte* p = (byte*)data.Scan0;
+            for (int cy = 0; cy < Rows; cy++)
+            for (int cx = 0; cx < Cols; cx++)
+            {
+                int x0 = cx * area.Width / Cols, x1 = (cx + 1) * area.Width / Cols;
+                int y0 = cy * area.Height / Rows, y1 = (cy + 1) * area.Height / Rows;
+                int stepX = Math.Max(1, (x1 - x0) / 12), stepY = Math.Max(1, (y1 - y0) / 8);
+                long sum = 0; int n = 0;
+                for (int y = y0; y < y1; y += stepY)
+                {
+                    byte* row = p + y * data.Stride;
+                    for (int x = x0; x < x1; x += stepX)
+                    {
+                        byte* px = row + x * 4;
+                        sum += (px[0] + 2 * px[1] + px[2]) >> 2;
+                        n++;
+                    }
+                }
+                look[cy * Cols + cx] = (byte)(n > 0 ? sum / n : 0);
+            }
+        }
+        finally { shot.UnlockBits(data); }
+        return look;
     }
 
     /// <summary>Teilt die Bereiche in Stücke und liest sie gleichzeitig mit allen Erkennern.</summary>
@@ -196,12 +246,8 @@ public sealed class ScreenOcr
         var results = new List<OcrLine>[prepared.Count];
         try
         {
-            for (int i = 0; i < prepared.Count; i += _engines.Length)
-            {
-                var batch = Enumerable.Range(i, Math.Min(_engines.Length, prepared.Count - i))
-                    .Select(async k => results[k] = await RecognizeOneAsync(_engines[k - i], prepared[k], chunks[k]));
-                await Task.WhenAll(batch);
-            }
+            await Task.WhenAll(Enumerable.Range(0, prepared.Count)
+                .Select(async k => results[k] = await RecognizeOneAsync(prepared[k], chunks[k])));
         }
         finally
         {
@@ -235,9 +281,13 @@ public sealed class ScreenOcr
         return new Prepared(ToSoftwareBitmap(img, new Drawing.Rectangle(0, 0, w, h)), s);
     }
 
-    private static async Task<List<OcrLine>> RecognizeOneAsync(OcrEngine engine, Prepared p, Drawing.Rectangle strip)
+    private async Task<List<OcrLine>> RecognizeOneAsync(Prepared p, Drawing.Rectangle strip)
     {
-        var result = await engine.RecognizeAsync(p.Bitmap);
+        await _free.WaitAsync();
+        OcrResult result;
+        _engines.TryTake(out var engine);
+        try { result = await engine!.RecognizeAsync(p.Bitmap); }
+        finally { _engines.Add(engine!); _free.Release(); }
         double s = p.Scale;
         return result.Lines.Select(line => new OcrLine(line.Words.Select(wd => new OcrWord(wd.Text, new PixelRect(
             strip.X + wd.BoundingRect.X / s,
