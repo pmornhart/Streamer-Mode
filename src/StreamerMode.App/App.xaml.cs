@@ -147,6 +147,34 @@ public partial class App : Application
             return;
         }
 
+        // Nur zur Fehlersuche (Workflow „Fotos“ mit ausgedachten Daten): schreibt nach 8 s einmal auf, was die
+        // Texterkennung auf dem Hauptmonitor liest und was davon erkannt wird. Passiert nur mit diesem Schalter.
+        int dumpIdx = Array.IndexOf(e.Args, "--ocr-dump");
+        if (dumpIdx >= 0 && dumpIdx + 1 < e.Args.Length)
+        {
+            var dumpFile = e.Args[dumpIdx + 1];
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(8000);
+                try
+                {
+                    var ocr = new ScreenOcr();
+                    var screen = System.Windows.Forms.Screen.PrimaryScreen!;
+                    var (lines, _) = await ocr.ReadAsync("dump", screen.Bounds, _settings.OcrScale);
+                    var det = new SensitiveTextDetector(_settings.EnabledCategories, _settings.MyData);
+                    var sb = new System.Text.StringBuilder();
+                    foreach (var line in lines)
+                    {
+                        var (text, _) = RedactionMapper.Join(line);
+                        var hits = det.Detect(text).Select(m => $"{m.Category}:'{text.Substring(m.Start, m.Length)}'");
+                        sb.AppendLine($"{text}    => {string.Join(", ", hits)}");
+                    }
+                    File.WriteAllText(dumpFile, sb.ToString());
+                }
+                catch (Exception ex) { File.WriteAllText(dumpFile, ex.ToString()); }
+            });
+        }
+
         // Doppelklick öffnet immer das Fenster; nur der Windows-Autostart startet still im Hintergrund.
         bool minimized = e.Args.Contains("--minimized");
         if (!minimized) ShowSettings();

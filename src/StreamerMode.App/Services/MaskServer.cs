@@ -100,7 +100,9 @@ public sealed class MaskServer : IDisposable
                 string first;
                 lock (_lock) first = _last;
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(head + "retry: 1000\ndata: " + first + "\n\n"), _cts.Token);
-                lock (_lock) _clients.Add(stream);
+                int count;
+                lock (_lock) { _clients.Add(stream); count = _clients.Count; }
+                Log.Write($"Browser-Ebene verbunden ({count})");
                 ClientsChanged?.Invoke();
                 // Verbindung offen halten; alle 15 s ein Lebenszeichen, damit tote Verbindungen auffallen
                 while (!_cts.IsCancellationRequested)
@@ -111,9 +113,14 @@ public sealed class MaskServer : IDisposable
             }
             else
             {
-                var body = Encoding.UTF8.GetBytes(path == "/" || path.StartsWith("/?") ? MaskPage.Html : "Nicht gefunden");
-                var status = path == "/" || path.StartsWith("/?") ? "200 OK" : "404 Not Found";
-                var head = $"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {body.Length}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n";
+                bool isPage = path == "/" || path.StartsWith("/?");
+                bool isState = path.StartsWith("/state");
+                string text;
+                lock (_lock) text = isPage ? MaskPage.Html : isState ? $"{{\"clients\":{_clients.Count},\"masks\":{_last}}}" : "Nicht gefunden";
+                var body = Encoding.UTF8.GetBytes(text);
+                var status = isPage || isState ? "200 OK" : "404 Not Found";
+                var type = isState ? "application/json" : "text/html";
+                var head = $"HTTP/1.1 {status}\r\nContent-Type: {type}; charset=utf-8\r\nContent-Length: {body.Length}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n";
                 await stream.WriteAsync(Encoding.ASCII.GetBytes(head), _cts.Token);
                 await stream.WriteAsync(body, _cts.Token);
                 client.Dispose();

@@ -67,7 +67,7 @@ jobs:
           Kreditkarte: 4111 1111 1111 1111
           Dieser Text bleibt sichtbar.
           "@ | Set-Content -Encoding utf8 demo.txt
-          $app = Start-Process app/StreamerMode.exe -ArgumentList "--minimized" -PassThru
+          $app = Start-Process app/StreamerMode.exe -ArgumentList "--minimized", "--ocr-dump", "$PWD\fotos\ocr.txt" -PassThru
           Start-Sleep 5
           $np = Start-Process notepad.exe -ArgumentList "$PWD\demo.txt" -PassThru
           Start-Sleep 8
@@ -108,11 +108,11 @@ jobs:
           Start-Sleep 4
           # Eine Browser-Ebene verbindet sich (wie in Meld), danach wird nur dort geschwärzt
           $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-          $keep = Start-Process $edge -ArgumentList "--headless=new", "--disable-gpu", "--remote-debugging-port=9333", "http://localhost:47920/" -PassThru
+          $keep = Start-Process $edge -ArgumentList "--headless=new", "--disable-gpu", "--user-data-dir=$env:TEMP\e1", "--remote-debugging-port=9333", "http://localhost:47920/" -PassThru
           Start-Sleep 6
-          & $edge --headless=new --disable-gpu --window-size=1024,768 --virtual-time-budget=4000 --screenshot="$PWD\fotos\91-browser-ebene.png" "http://localhost:47920/"
+          (Invoke-WebRequest http://localhost:47920/state -UseBasicParsing).Content | Tee-Object fotos/state.json
+          & $edge --headless=new --disable-gpu --user-data-dir="$env:TEMP\e2" --default-background-color=00000000 --window-size=1024,768 --virtual-time-budget=5000 --screenshot="$PWD\fotos\91-browser-ebene.png" "http://localhost:47920/"
           Start-Sleep 3
-          Invoke-WebRequest http://localhost:47920/ -UseBasicParsing | Select-Object -ExpandProperty StatusCode
           $keep.Kill(); $np.Kill(); $app.Kill()
           Copy-Item (Join-Path $env:APPDATA "StreamerMode\log.txt") fotos/log.txt -Force -ErrorAction SilentlyContinue
 
