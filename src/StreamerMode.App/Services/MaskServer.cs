@@ -116,7 +116,7 @@ public sealed class MaskServer : IDisposable
                 bool isPage = path == "/" || path.StartsWith("/?");
                 bool isState = path.StartsWith("/state");
                 string text;
-                lock (_lock) text = isPage ? MaskPage.Html : isState ? $"{{\"clients\":{_clients.Count},\"masks\":{_last}}}" : "Nicht gefunden";
+                lock (_lock) text = isPage ? MaskPage.HtmlWith(_last) : isState ? $"{{\"clients\":{_clients.Count},\"masks\":{_last}}}" : "Nicht gefunden";
                 var body = Encoding.UTF8.GetBytes(text);
                 var status = isPage || isState ? "200 OK" : "404 Not Found";
                 var type = isState ? "application/json" : "text/html";

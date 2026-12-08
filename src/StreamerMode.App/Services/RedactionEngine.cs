@@ -21,6 +21,11 @@ public sealed class RedactionEngine : IDisposable
     private readonly Func<ObsService?> _obs;
     private readonly Func<WindowScanner?> _windows;
     private readonly Func<MaskServer?> _maskPage;
+    /// <summary>Wo unser Overlay gerade Balken zeigt (je Monitor) – dort liest die Texterkennung unter den Balken.</summary>
+    private readonly ConcurrentDictionary<string, IReadOnlyList<PixelRect>> _overlayBars = new();
+
+    /// <summary>Aktuelle Overlay-Balken eines Monitors (für die Fehlersuche).</summary>
+    public IReadOnlyList<PixelRect>? OverlayBars(string monitorId) => _overlayBars.GetValueOrDefault(monitorId);
     private readonly Dictionary<string, OverlayWindow> _overlays = new();
     private readonly SemaphoreSlim _wake = new(0, 1);
     private readonly SemaphoreSlim _scanLock = new(1, 1);
@@ -117,6 +122,7 @@ public sealed class RedactionEngine : IDisposable
         });
         _obs()?.ClearMasks();
         _maskPage()?.Update(EmptyPageJson());
+        _overlayBars.Clear();
         Stats.CurrentBars = 0;
         Output = "";
         StatusChanged?.Invoke();
@@ -146,7 +152,8 @@ public sealed class RedactionEngine : IDisposable
                 {
                     if (ct.IsCancellationRequested) break;
                     var watch = System.Diagnostics.Stopwatch.StartNew();
-                    var (lines, changed) = await _ocr!.ReadAsync(screen.DeviceName, screen.Bounds, _settings.OcrScale);
+                    var (lines, changed) = await _ocr!.ReadAsync(screen.DeviceName, screen.Bounds, _settings.OcrScale,
+                        _overlayBars.TryGetValue(screen.DeviceName, out var bars) ? bars : null);
                     if (changed || !found.ContainsKey(screen.DeviceName))
                     {
                         var matches = _mapper.FindMatches(lines);
@@ -213,6 +220,7 @@ public sealed class RedactionEngine : IDisposable
         if (useObs) obs!.UpdateMasks(perMonitor);
         else obs?.ClearMasks();
         page?.Update(target != RedactionTarget.Screen ? PageJson(perId) : EmptyPageJson());
+        foreach (var (id, r) in perId) _overlayBars[id] = useOverlay ? r : Array.Empty<PixelRect>();
 
         string where = useObs && usePage ? "im Stream (OBS und Browser-Ebene)" : useObs ? "im OBS-Bild" : "im Stream (Browser-Ebene)";
         string output = inStream && useOverlay ? where + " und auf dem Bildschirm"

@@ -49,3 +49,14 @@ public class MeldTests
         Assert.Contains("#000000", MaskPage.ToJson(Array.Empty<PixelRect>(), 1920, 1080, "rot\"<script>"));
     }
 }
+
+public class MaskPageHtmlTests
+{
+    [Fact]
+    public void Startwerte_sind_eingebaut()
+    {
+        var html = MaskPage.HtmlWith("{\"c\":\"#000000\",\"r\":[[1,2,3,4]]}");
+        Assert.Contains("window.__start = {\"c\":\"#000000\",\"r\":[[1,2,3,4]]};", html);
+        Assert.Contains("draw(window.__start)", html);
+    }
+}

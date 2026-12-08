@@ -41,6 +41,10 @@ public static class MaskPage
     private static string SafeColor(string c) =>
         System.Text.RegularExpressions.Regex.IsMatch(c ?? "", "^#[0-9A-Fa-f]{6}$") ? c! : "#000000";
 
+    /// <summary>Seite mit den aktuellen Balken schon eingebaut – sie sind sofort beim Laden da.</summary>
+    public static string HtmlWith(string json) =>
+        Html.Replace("<body>", "<body>\n<script>window.__start = " + json + ";</script>");
+
     public const string Html = """
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><title>Streamer Mode Masken</title>
@@ -68,6 +72,7 @@ function connect() {
   es.onmessage = m => { try { draw(JSON.parse(m.data)); } catch (e) {} };
   es.onerror = () => { es.close(); draw({ c: '#000', r: [] }); setTimeout(connect, 1000); };
 }
+if (window.__start) draw(window.__start);
 connect();
 </script>
 </body></html>

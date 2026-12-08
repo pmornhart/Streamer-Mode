@@ -72,7 +72,13 @@ public sealed class ScreenOcr
     /// Blitz-Durchgang: Ändert sich viel auf einmal (Fensterwechsel, Scrollen), wird zuerst ohne Vergrößerung gelesen
     /// – das ist etwa doppelt so schnell und findet fast alles. Im nächsten Takt wird derselbe Bereich genau nachgelesen.
     /// </remarks>
-    public async Task<(List<OcrLine> Lines, bool Changed)> ReadAsync(string monitorId, Drawing.Rectangle bounds, double scale)
+    /// <param name="ownBars">
+    /// Wo gerade unsere eigenen Balken auf dem Bildschirm liegen (Monitor-Koordinaten). Windows nimmt sie auf
+    /// manchen Systemen mit aufs Bildschirmfoto – dann würde der Text darunter „verschwinden“ und der Balken
+    /// wieder gehen. Darum wird dort der Inhalt direkt vom Fenster darunter geholt (PrintWindow).
+    /// </param>
+    public async Task<(List<OcrLine> Lines, bool Changed)> ReadAsync(string monitorId, Drawing.Rectangle bounds, double scale,
+        IReadOnlyList<PixelRect>? ownBars = null)
     {
         var st = _state.GetOrAdd(monitorId, _ => new MonitorState());
         if (st.Size != bounds.Size || st.Shot == null)
@@ -84,6 +90,7 @@ public sealed class ScreenOcr
         var shot = st.Shot;
         using (var g = Drawing.Graphics.FromImage(shot))
             g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, bounds.Size, Drawing.CopyPixelOperation.SourceCopy);
+        if (ownBars is { Count: > 0 }) PaintUnderBars(shot, bounds, ownBars);
 
         var dirty = st.Bands.Update(BandHashes(shot), bounds.Height);
         if (dirty.Count == 0)
@@ -103,6 +110,62 @@ public sealed class ScreenOcr
         st.Lines = ChangeBands.Merge(st.Lines, dirty, fresh);
         st.Refine = flash ? dirty : RemoveCovered(st.Refine, dirty);
         return (st.Lines, true);
+    }
+
+    /// <summary>Ersetzt die Stellen unter unseren Balken durch den echten Fensterinhalt.</summary>
+    private static void PaintUnderBars(Drawing.Bitmap shot, Drawing.Rectangle bounds, IReadOnlyList<PixelRect> bars)
+    {
+        var windows = new Dictionary<IntPtr, (Drawing.Bitmap? Bmp, Drawing.Rectangle Rect)>();
+        try
+        {
+            using var g = Drawing.Graphics.FromImage(shot);
+            uint ownPid = (uint)Environment.ProcessId;
+            foreach (var bar in bars)
+            {
+                var r = Drawing.Rectangle.Intersect(
+                    Drawing.Rectangle.Round(new Drawing.RectangleF((float)bar.X - 2, (float)bar.Y - 2, (float)bar.Width + 4, (float)bar.Height + 4)),
+                    new Drawing.Rectangle(0, 0, bounds.Width, bounds.Height));
+                if (r.Width <= 0 || r.Height <= 0) continue;
+
+                // Fenster unter der Balkenmitte (unser Overlay ist klick-durchlässig und wird dabei übersprungen)
+                var pt = new Native.Win32Windows.POINT { X = bounds.X + r.X + r.Width / 2, Y = bounds.Y + r.Y + r.Height / 2 };
+                var hwnd = Native.Win32Windows.GetAncestor(Native.Win32Windows.WindowFromPoint(pt), Native.Win32Windows.GA_ROOT);
+                if (hwnd == IntPtr.Zero) continue;
+                Native.Win32Windows.GetWindowThreadProcessId(hwnd, out var pid);
+                if (pid == ownPid) continue;
+
+                if (!windows.TryGetValue(hwnd, out var win))
+                {
+                    win = (null, Drawing.Rectangle.Empty);
+                    if (Native.Win32Windows.GetWindowRect(hwnd, out var wr) && wr.Right > wr.Left && wr.Bottom > wr.Top)
+                    {
+                        var rect = Drawing.Rectangle.FromLTRB(wr.Left, wr.Top, wr.Right, wr.Bottom);
+                        var bmp = new Drawing.Bitmap(rect.Width, rect.Height, Imaging.PixelFormat.Format32bppArgb);
+                        using (var wg = Drawing.Graphics.FromImage(bmp))
+                        {
+                            var hdc = wg.GetHdc();
+                            bool ok = Native.Win32Windows.PrintWindow(hwnd, hdc, Native.Win32Windows.PW_RENDERFULLCONTENT);
+                            wg.ReleaseHdc(hdc);
+                            if (ok) win = (bmp, rect); else bmp.Dispose();
+                        }
+                    }
+                    windows[hwnd] = win;
+                }
+                if (win.Bmp == null) continue;
+
+                // Balken-Bereich in Bildschirm-Koordinaten, auf das Fenster beschränkt
+                var screenRect = Drawing.Rectangle.Intersect(new Drawing.Rectangle(bounds.X + r.X, bounds.Y + r.Y, r.Width, r.Height), win.Rect);
+                if (screenRect.Width <= 0 || screenRect.Height <= 0) continue;
+                var src = new Drawing.Rectangle(screenRect.X - win.Rect.X, screenRect.Y - win.Rect.Y, screenRect.Width, screenRect.Height);
+                var dst = new Drawing.Rectangle(screenRect.X - bounds.X, screenRect.Y - bounds.Y, screenRect.Width, screenRect.Height);
+                g.DrawImage(win.Bmp, dst, src, Drawing.GraphicsUnit.Pixel);
+            }
+        }
+        catch (Exception ex) { Log.Write("Unter Balken lesen: " + ex.Message); }
+        finally
+        {
+            foreach (var w in windows.Values) w.Bmp?.Dispose();
+        }
     }
 
     private static List<(int Y, int Height)> RemoveCovered(List<(int Y, int Height)> refine, List<(int Y, int Height)> done) =>
