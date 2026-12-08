@@ -72,12 +72,25 @@ jobs:
           $np = Start-Process notepad.exe -ArgumentList "$PWD\demo.txt" -PassThru
           Start-Sleep 8
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp)
-          # CaptureBlt, damit das Overlay mit auf dem Foto ist
-          $op = [System.Drawing.CopyPixelOperation]::SourceCopy -bor [System.Drawing.CopyPixelOperation]::CaptureBlt
-          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size, $op)
+          # BitBlt mit CAPTUREBLT, damit das Overlay (Ebenenfenster) mit auf dem Foto ist
+          Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
+          using System; using System.Drawing; using System.Runtime.InteropServices;
+          public static class Shot {
+            [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+            [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+            [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int sx, int sy, int op);
+            public static Bitmap Take(Rectangle b) {
+              var bmp = new Bitmap(b.Width, b.Height);
+              using (var g = Graphics.FromImage(bmp)) {
+                IntPtr dst = g.GetHdc(), src = GetDC(IntPtr.Zero);
+                BitBlt(dst, 0, 0, b.Width, b.Height, src, b.X, b.Y, 0x00CC0020 | 0x40000000);
+                ReleaseDC(IntPtr.Zero, src); g.ReleaseHdc(dst);
+              }
+              return bmp;
+            }
+          }
+          "@
+          $bmp = [Shot]::Take([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)
           $bmp.Save("$PWD\fotos\90-bildschirm.png", [System.Drawing.Imaging.ImageFormat]::Png)
           $np.Kill(); $app.Kill()
           Copy-Item (Join-Path $env:APPDATA "StreamerMode\log.txt") fotos/log.txt -ErrorAction SilentlyContinue
