@@ -119,17 +119,26 @@ public sealed class SensitiveTextDetector
             catch (RegexMatchTimeoutException) { /* eine lange Zeile darf die Erkennung nicht blockieren */ }
         }
 
+        // Die Texterkennung liest Ziffern gern als Buchstaben („4111 IIII“). Für Nummern eine Fassung mit
+        // zurückverwandelten Ziffern prüfen – gleiche Länge, die Positionen bleiben gültig.
+        var original = text;
+        var digits = OcrDigits(text);
+
         if (IsEnabled(SensitiveCategory.Email)) AddAll(EmailRx, SensitiveCategory.Email);
+        text = digits;
         if (IsEnabled(SensitiveCategory.Phone))
             foreach (var rx in PhoneRxs)
                 AddAll(rx, SensitiveCategory.Phone, m => DigitCount(m.Value) is >= 7 and <= 16 && !LooksLikeDate(m.Value));
+        text = original;
         if (IsEnabled(SensitiveCategory.Iban)) AddAll(IbanRx, SensitiveCategory.Iban, m => LooksLikeIban(m.Value));
+        text = digits;
         if (IsEnabled(SensitiveCategory.CreditCard)) AddAll(CardRx, SensitiveCategory.CreditCard, m => PassesLuhn(m.Value));
         if (IsEnabled(SensitiveCategory.IpAddress))
         {
             AddAll(Ipv4Rx, SensitiveCategory.IpAddress);
             AddAll(Ipv6Rx, SensitiveCategory.IpAddress);
         }
+        text = original;
         if (IsEnabled(SensitiveCategory.StreetAddress))
             foreach (var rx in StreetRxs) AddAll(rx, SensitiveCategory.StreetAddress);
         if (IsEnabled(SensitiveCategory.PostalCodeCity)) AddAll(PostalCityRx, SensitiveCategory.PostalCodeCity);
@@ -141,8 +150,29 @@ public sealed class SensitiveTextDetector
             AddAll(LabeledLineRx, SensitiveCategory.LabeledValue, group: "v");
         }
         found.AddRange(_personal.Find(text));
+        if (!ReferenceEquals(digits, text)) found.AddRange(_personal.Find(digits).Where(m => !found.Contains(m)));
 
         return found;
+    }
+
+    private static readonly Regex DigitLikeTokenRx = new(@"(?<![\p{L}\d])[\dIl|Oo]{2,}(?![\p{L}\d])", Opts, Timeout);
+
+    /// <summary>„4111 IIII l1l1“ → „4111 1111 1111“: nur Wörter, die ganz aus Ziffern und ziffernähnlichen Zeichen bestehen.</summary>
+    public static string OcrDigits(string text)
+    {
+        if (!text.Any(char.IsDigit)) return text;
+        return DigitLikeTokenRx.Replace(text, m =>
+        {
+            var v = m.Value;
+            // Reine Buchstabenwörter („Ill“, „Oo“) nur ändern, wenn daneben Ziffern stehen
+            if (!v.Any(char.IsDigit))
+            {
+                int before = m.Index - 2, after = m.Index + m.Length + 1;
+                bool near = (before >= 0 && char.IsDigit(text[before])) || (after < text.Length && char.IsDigit(text[after]));
+                if (!near) return v;
+            }
+            return new string(v.Select(c => c switch { 'I' or 'l' or '|' => '1', 'O' or 'o' => '0', _ => c }).ToArray());
+        });
     }
 
     private static int DigitCount(string s) => s.Count(char.IsDigit);

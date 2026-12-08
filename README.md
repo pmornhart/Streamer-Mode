@@ -13,6 +13,15 @@
 <p align="center"><b>Ein Klick – und alles Private verschwindet aus deinem Stream.</b><br>
 Telefonnummern, Adressen, E-Mails, Passwörter, Stream-Keys und alles, was du selbst einträgst.</p>
 
+<p align="center">
+  <img src="assets/screenshots/start.png" alt="Startseite mit Dashboard" width="49%">
+  <img src="assets/screenshots/meine-daten.png" alt="Meine Daten" width="49%">
+</p>
+<p align="center">
+  <img src="assets/screenshots/schwaerzung.png" alt="Schwärzung live auf Windows (ausgedachte Daten)" width="70%"><br>
+  <sub>Echt auf Windows aufgenommen – Name, Nummer, E-Mail und Adresse sind abgedeckt (ausgedachte Daten).</sub>
+</p>
+
 ---
 
 ## ✨ Was es kann
@@ -110,7 +119,7 @@ Ein neues Release entsteht automatisch, wenn ein Tag `v1.2.3` gepusht wird (GitH
 |---|---|
 | `src/StreamerMode.Core` | Erkennung, Auslöser-Logik, OBS-Protokoll – plattformunabhängig und getestet |
 | `src/StreamerMode.App` | Windows-App (WPF): Oberfläche, Texterkennung, Overlay, OBS-Masken, Updates |
-| `tests/StreamerMode.Tests` | 103 automatische Tests (Erkennung, OBS-Umrechnung, Websites, Auslöser) |
+| `tests/StreamerMode.Tests` | 106 automatische Tests (Erkennung, OBS-Umrechnung, Websites, Auslöser) |
 
 ---
 

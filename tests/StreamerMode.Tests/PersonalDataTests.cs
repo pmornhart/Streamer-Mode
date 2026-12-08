@@ -60,3 +60,19 @@ public class PersonalDataTests
         Assert.Contains("Bello", s.MyData.Other);
     }
 }
+
+public class OcrDigitTests
+{
+    [Theory]
+    [InlineData("Kreditkarte: 4111 IIII 1111 1111", "4111 IIII 1111 1111")]
+    [InlineData("Karte 4111 1111 l111 1111", "4111 1111 l111 1111")]
+    public void Kreditkarte_mit_Lesefehlern(string text, string expected)
+    {
+        var d = new SensitiveTextDetector();
+        Assert.Contains(d.Detect(text), m => text.Substring(m.Start, m.Length) == expected);
+    }
+
+    [Fact]
+    public void Normale_Woerter_bleiben() =>
+        Assert.Equal("Ill Hallo Oo", SensitiveTextDetector.OcrDigits("Ill Hallo Oo"));
+}
