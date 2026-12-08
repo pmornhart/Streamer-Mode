@@ -161,9 +161,9 @@ public partial class App : Application
                     var ocr = new ScreenOcr();
                     var screen = System.Windows.Forms.Screen.PrimaryScreen!;
                     var bars = _engine.OverlayBars(screen.DeviceName);
-                    await ocr.ReadAsync("dump", screen.Bounds, _settings.OcrScale, bars);
+                    _ = await ocr.ReadAsync("dump", screen.Bounds, _settings.OcrScale, bars);
                     await Task.Delay(300);
-                    var (lines, _) = await ocr.ReadAsync("dump", screen.Bounds, _settings.OcrScale, bars); // genauer zweiter Durchgang
+                    var (lines, _, _) = await ocr.ReadAsync("dump", screen.Bounds, _settings.OcrScale, bars); // genauer zweiter Durchgang
                     var det = new SensitiveTextDetector(_settings.EnabledCategories, _settings.MyData);
                     var sb = new System.Text.StringBuilder();
                     foreach (var line in lines)

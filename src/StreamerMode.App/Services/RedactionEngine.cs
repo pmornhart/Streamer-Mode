@@ -152,7 +152,7 @@ public sealed class RedactionEngine : IDisposable
                 {
                     if (ct.IsCancellationRequested) break;
                     var watch = System.Diagnostics.Stopwatch.StartNew();
-                    var (lines, changed) = await _ocr!.ReadAsync(screen.DeviceName, screen.Bounds, _settings.OcrScale,
+                    var (lines, changed, exact) = await _ocr!.ReadAsync(screen.DeviceName, screen.Bounds, _settings.OcrScale,
                         _overlayBars.TryGetValue(screen.DeviceName, out var bars) ? bars : null);
                     if (changed || !found.ContainsKey(screen.DeviceName))
                     {
@@ -164,7 +164,7 @@ public sealed class RedactionEngine : IDisposable
                     if (changed) Stats.AddScanTime(watch.Elapsed.TotalMilliseconds);
 
                     var tracker = trackers.GetOrAdd(screen.DeviceName, _ => new RegionTracker(TimeSpan.FromMilliseconds(_settings.HoldMs)));
-                    var regions = tracker.Update(found[screen.DeviceName], DateTime.UtcNow).ToList();
+                    var regions = tracker.Update(found[screen.DeviceName], DateTime.UtcNow, allowRemoval: exact).ToList();
 
                     // Fenster, die komplett abgedeckt werden sollen (z. B. Banking-Website)
                     foreach (var c in covers)

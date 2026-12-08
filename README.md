@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white" alt="Windows 10 | 11">
-  <img src="https://img.shields.io/badge/Version-1.5.0-E5383B" alt="Version 1.5.0">
+  <img src="https://img.shields.io/badge/Version-1.5.1-E5383B" alt="Version 1.5.1">
   <img src="https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet&logoColor=white" alt=".NET 8">
   <img src="https://img.shields.io/badge/OBS-28%2B-302E31?logo=obsstudio&logoColor=white" alt="OBS 28+">
   <img src="https://img.shields.io/badge/Lizenz-privat-555" alt="Lizenz privat">
@@ -107,7 +107,7 @@ das Protokoll in `log.txt` enthält keine erkannten Inhalte. Nur für Website-Ic
 ## ⚠️ Gut zu wissen
 
 - Texterkennung ist sehr gut, aber nicht perfekt. **Mach vor dem ersten Stream eine Testaufnahme.**
-- Neu erscheinender Text wird meist nach etwa 0,1–0,3 Sekunden abgedeckt. Für heikle Apps den Modus schon vorher einschalten
+- Neu erscheinender Text wird meist nach etwa 0,1–0,3 Sekunden abgedeckt, Balken verschwinden etwa 0,4 Sekunden nachdem der Text weg ist. Für heikle Apps den Modus schon vorher einschalten
   (Auslöser „App läuft“) oder den Durchblitz-Schutz nutzen.
 - Exklusive Vollbild-Spiele liegen über dem Bildschirm-Overlay (in OBS wirken die Masken trotzdem).
 - „Nicht stören“ schaltet Windows ohne offizielle Schnittstelle: Die App nutzt dieselben Schalter wie die Windows-Einstellungen.
@@ -128,7 +128,7 @@ Ein neues Release entsteht automatisch, wenn ein Tag `v1.2.3` gepusht wird (GitH
 |---|---|
 | `src/StreamerMode.Core` | Erkennung, Auslöser-Logik, OBS-Protokoll – plattformunabhängig und getestet |
 | `src/StreamerMode.App` | Windows-App (WPF): Oberfläche, Texterkennung, Overlay, OBS-Masken, Updates |
-| `tests/StreamerMode.Tests` | 109 automatische Tests (Erkennung, OBS-Umrechnung, Websites, Auslöser) |
+| `tests/StreamerMode.Tests` | 111 automatische Tests (Erkennung, OBS-Umrechnung, Websites, Auslöser) |
 
 ---
 

@@ -130,3 +130,18 @@ public class SettingsTests
         Assert.Equal(50, s.ScanIntervalMs);
     }
 }
+
+public class RegionTrackerHoldTests
+{
+    [Fact]
+    public void Grober_Durchgang_entfernt_nichts_genauer_schon()
+    {
+        var t = new StreamerMode.Core.Detection.RegionTracker(TimeSpan.FromMilliseconds(400));
+        var r = new StreamerMode.Core.Detection.PixelRect(10, 10, 100, 20);
+        var t0 = DateTime.UtcNow;
+        t.Update(new[] { r }, t0);
+        Assert.Single(t.Update(Array.Empty<StreamerMode.Core.Detection.PixelRect>(), t0.AddMilliseconds(600), allowRemoval: false));
+        Assert.Single(t.Update(Array.Empty<StreamerMode.Core.Detection.PixelRect>(), t0.AddMilliseconds(800)));
+        Assert.Empty(t.Update(Array.Empty<StreamerMode.Core.Detection.PixelRect>(), t0.AddMilliseconds(1100)));
+    }
+}

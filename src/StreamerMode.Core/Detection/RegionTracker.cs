@@ -13,8 +13,14 @@ public sealed class RegionTracker
 
     public RegionTracker(TimeSpan hold) => Hold = hold;
 
-    public IReadOnlyList<PixelRect> Update(IEnumerable<PixelRect> detected, DateTime now)
+    /// <param name="allowRemoval">
+    /// false nach einem groben Lesedurchgang: dann bleibt alles stehen, bis genau nachgelesen wurde –
+    /// so verschwindet nie ein Balken, nur weil die schnelle Erkennung etwas übersehen hat.
+    /// </param>
+    public IReadOnlyList<PixelRect> Update(IEnumerable<PixelRect> detected, DateTime now, bool allowRemoval = true)
     {
+        if (!allowRemoval)
+            for (int i = 0; i < _regions.Count; i++) _regions[i] = (_regions[i].Rect, now);
         foreach (var rect in detected)
         {
             int idx = _regions.FindIndex(r => r.Rect.CoverageOf(rect) > 0.6 && rect.CoverageOf(r.Rect) > 0.6);

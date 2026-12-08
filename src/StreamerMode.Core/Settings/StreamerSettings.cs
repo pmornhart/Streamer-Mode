@@ -89,7 +89,7 @@ public sealed class StreamerSettings
 
     // --- Erkennung ---
     public int ScanIntervalMs { get; set; } = 50;
-    public int HoldMs { get; set; } = 2000;
+    public int HoldMs { get; set; } = 400;
     public int PaddingPx { get; set; } = 4;
     public double OcrScale { get; set; } = 1.5;
     public string BarColor { get; set; } = "#000000";
@@ -128,6 +128,7 @@ public sealed class StreamerSettings
         if (CustomTerms is { Count: > 0 } terms)
             foreach (var t in terms.Where(t => !MyData.Other.Contains(t))) MyData.Other.Add(t);
         CustomTerms = null;
+        if (HoldMs >= 1500) HoldMs = 400; // Balken verschwinden schneller (bis 1.5: 2 s)
         if (ScanIntervalMs > 100) ScanIntervalMs = 50; // alte, langsamere Voreinstellungen (400, 150 ms)
     }
 }

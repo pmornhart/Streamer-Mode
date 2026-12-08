@@ -77,7 +77,7 @@ public sealed class ScreenOcr
     /// manchen Systemen mit aufs Bildschirmfoto – dann würde der Text darunter „verschwinden“ und der Balken
     /// wieder gehen. Darum wird dort der Inhalt direkt vom Fenster darunter geholt (PrintWindow).
     /// </param>
-    public async Task<(List<OcrLine> Lines, bool Changed)> ReadAsync(string monitorId, Drawing.Rectangle bounds, double scale,
+    public async Task<(List<OcrLine> Lines, bool Changed, bool Exact)> ReadAsync(string monitorId, Drawing.Rectangle bounds, double scale,
         IReadOnlyList<PixelRect>? ownBars = null)
     {
         var st = _state.GetOrAdd(monitorId, _ => new MonitorState());
@@ -95,13 +95,13 @@ public sealed class ScreenOcr
         var dirty = st.Bands.Update(BandHashes(shot), bounds.Height);
         if (dirty.Count == 0)
         {
-            if (st.Refine.Count == 0) return (st.Lines, false);
+            if (st.Refine.Count == 0) return (st.Lines, false, true);
             // Ruhiger Moment: grob gelesene Bereiche jetzt genau lesen
             var refine = st.Refine;
             st.Refine = new();
             var exact = await RecognizeAsync(shot, refine, bounds.Width, scale);
             st.Lines = ChangeBands.Merge(st.Lines, refine, exact);
-            return (st.Lines, true);
+            return (st.Lines, true, true);
         }
 
         int total = dirty.Sum(d => d.Height);
@@ -109,7 +109,8 @@ public sealed class ScreenOcr
         var fresh = await RecognizeAsync(shot, dirty, bounds.Width, flash ? 1.0 : scale);
         st.Lines = ChangeBands.Merge(st.Lines, dirty, fresh);
         st.Refine = flash ? dirty : RemoveCovered(st.Refine, dirty);
-        return (st.Lines, true);
+        // Nach einem groben Durchgang ist noch nicht sicher, dass etwas wirklich weg ist
+        return (st.Lines, true, !flash && st.Refine.Count == 0);
     }
 
     /// <summary>Ersetzt die Stellen unter unseren Balken durch den echten Fensterinhalt.</summary>

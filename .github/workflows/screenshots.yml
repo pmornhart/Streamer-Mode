@@ -94,7 +94,14 @@ jobs:
           $g.ReleaseHdc($hdc)
           $g.Dispose()
           $bmp.Save("$PWD\fotos\90-bildschirm.png", [System.Drawing.Imaging.ImageFormat]::Png)
-          $np.Kill(); $app.Kill()
+          # Fenster zu: die Balken müssen gleich mit verschwinden
+          $np.Kill()
+          Start-Sleep -Milliseconds 800
+          $bmp2 = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g2 = [System.Drawing.Graphics]::FromImage($bmp2)
+          $hdc2 = $g2.GetHdc(); [Shot]::Copy($hdc2, $b.X, $b.Y, $b.Width, $b.Height); $g2.ReleaseHdc($hdc2); $g2.Dispose()
+          $bmp2.Save("$PWD\fotos\92-nach-0.8s-geschlossen.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          $app.Kill()
           Copy-Item (Join-Path $env:APPDATA "StreamerMode\log.txt") fotos/log.txt -ErrorAction SilentlyContinue
 
       - name: Browser-Ebene (Meld & Co.) fotografieren
